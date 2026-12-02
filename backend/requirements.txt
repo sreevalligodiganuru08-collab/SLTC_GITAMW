@@ -1,0 +1,6 @@
+# Django 5.2 LTS security baseline. Use Python 3.10+ (Python 3.12 recommended).
+Django==5.2.19
+djangorestframework==3.18.3
+PyMySQL==1.2.4
+reportlab==5.1.2
+PyMuPDF==1.28.2

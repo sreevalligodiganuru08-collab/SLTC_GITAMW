@@ -1,0 +1,24 @@
+node_modules/
+dist/
+.venv/
+backend/staticfiles/
+
+# Local environment and secrets
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+'@ + $cookiePath + @'
+
+# Local data and private uploads
+*.sqlite3*
+*.db
+backend/private_media/
+
+# Python artifacts
+**/__pycache__/
+**/*.py[cod]
+.DS_Store

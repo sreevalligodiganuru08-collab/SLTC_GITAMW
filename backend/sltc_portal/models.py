@@ -1,0 +1,605 @@
+from django.conf import settings
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+from .fields import JSONTextField
+
+
+class User(AbstractUser):
+    class Role(models.TextChoices):
+        STUDENT = "student", "Student"
+        LEAD = "lead", "Lead"
+
+    email = models.EmailField(unique=True)
+    full_name = models.CharField(max_length=160)
+    role = models.CharField(max_length=12, choices=Role.choices, default=Role.STUDENT)
+
+    def __str__(self):
+        return self.username
+
+
+class ManagedContent(models.Model):
+    title = models.CharField(max_length=180)
+    description = models.TextField()
+    is_published = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="%(class)s_created",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        abstract = True
+        ordering = ["-created_at"]
+
+
+class Course(ManagedContent):
+    resources = JSONTextField(default=list, blank=True)
+
+
+class Enrollment(models.Model):
+    class Status(models.TextChoices):
+        ONGOING = "ongoing", "Ongoing"
+        COMPLETED = "completed", "Completed"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="enrollments")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.ONGOING)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "course"], name="unique_course_enrollment")
+        ]
+        ordering = ["-created_at"]
+
+
+class Bootcamp(ManagedContent):
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    registration_deadline = models.DateTimeField(null=True, blank=True)
+
+    def registration_open(self):
+        return not self.registration_deadline or self.registration_deadline >= timezone.now()
+
+
+class BootcampRegistration(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    bootcamp = models.ForeignKey(
+        Bootcamp, on_delete=models.CASCADE, related_name="registrations"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "bootcamp"], name="unique_bootcamp_registration"
+            )
+        ]
+        ordering = ["-created_at"]
+
+
+class Hackathon(ManagedContent):
+    short_description = models.CharField(max_length=240, blank=True)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    registration_opens_at = models.DateTimeField(null=True, blank=True)
+    registration_deadline = models.DateTimeField(null=True, blank=True)
+    problem_statement_reveal_at = models.DateTimeField(null=True, blank=True)
+    theme = models.CharField(max_length=120, blank=True)
+    domain_selection_mode = models.CharField(
+        max_length=12, choices=(("single", "Single"), ("multiple", "Multiple")), default="single"
+    )
+    venue_or_mode = models.CharField(max_length=200, blank=True)
+    banner = models.FileField(upload_to="hackathons/banners/", blank=True)
+    eligibility = models.TextField(blank=True)
+    participant_requirements = models.TextField(blank=True)
+    prize_details = models.TextField(blank=True)
+    rules = models.TextField(blank=True)
+    min_team_size = models.PositiveSmallIntegerField(default=1)
+    max_team_size = models.PositiveSmallIntegerField(default=5)
+    allow_solo = models.BooleanField(default=True)
+    allow_teams = models.BooleanField(default=True)
+    registration_limit = models.PositiveIntegerField(null=True, blank=True)
+    registration_fee_enabled = models.BooleanField(default=False)
+    registration_fee_per_person = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0
+    )
+    allow_team_changes_after_deadline = models.BooleanField(default=False)
+    results_published = models.BooleanField(default=False)
+    problem_statements = JSONTextField(default=list, blank=True)
+    rounds = JSONTextField(default=list, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                check=Q(registration_fee_enabled=False)
+                | Q(registration_fee_per_person__gt=0),
+                name="hackathon_enabled_fee_positive",
+            )
+        ]
+
+    def registration_open(self):
+        now = timezone.now()
+        return (
+            (not self.registration_opens_at or self.registration_opens_at <= now)
+            and (not self.registration_deadline or self.registration_deadline >= now)
+        )
+
+
+class HackathonDomain(models.Model):
+    hackathon = models.ForeignKey(Hackathon, on_delete=models.CASCADE, related_name="domains")
+    name = models.CharField(max_length=120)
+    normalized_name = models.CharField(max_length=120, editable=False)
+    is_available = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["hackathon", "normalized_name"], name="unique_hackathon_domain_name"
+            )
+        ]
+
+    def save(self, *args, **kwargs):
+        self.name = self.name.strip()
+        self.normalized_name = self.name.casefold()
+        super().save(*args, **kwargs)
+
+
+class ProblemStatement(models.Model):
+    class Difficulty(models.TextChoices):
+        BEGINNER = "beginner", "Beginner"
+        INTERMEDIATE = "intermediate", "Intermediate"
+        ADVANCED = "advanced", "Advanced"
+
+    hackathon = models.ForeignKey(
+        Hackathon, on_delete=models.CASCADE, related_name="problem_statement_records"
+    )
+    domain = models.ForeignKey(
+        HackathonDomain, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="problem_statements",
+    )
+    title = models.CharField(max_length=180)
+    category = models.CharField(max_length=100, blank=True)
+    difficulty = models.CharField(
+        max_length=16, choices=Difficulty.choices, default=Difficulty.INTERMEDIATE
+    )
+    description = models.TextField()
+    constraints = models.TextField(blank=True)
+    deliverables = models.TextField(blank=True)
+    submission_requirements = models.TextField(blank=True)
+    reference_file = models.FileField(upload_to="hackathons/references/", blank=True)
+    is_published = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="problem_statements_created",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["hackathon", "title"], name="unique_hackathon_problem_title"
+            )
+        ]
+
+
+class Team(models.Model):
+    hackathon = models.ForeignKey(Hackathon, on_delete=models.CASCADE, related_name="teams")
+    name = models.CharField(max_length=120)
+    selected_domain = models.ForeignKey(
+        HackathonDomain, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="selected_by_teams",
+    )
+    selected_problem_statement = models.ForeignKey(
+        ProblemStatement, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="selected_by_teams",
+    )
+    leader = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="led_hackathon_teams"
+    )
+    invite_code_digest = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["hackathon", "name"], name="unique_hackathon_team_name")
+        ]
+
+
+class TeamMembership(models.Model):
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="memberships")
+    hackathon = models.ForeignKey(Hackathon, on_delete=models.CASCADE, related_name="team_memberships")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="hackathon_memberships")
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["joined_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["team", "user"], name="unique_team_member"),
+            models.UniqueConstraint(fields=["hackathon", "user"], name="unique_hackathon_membership"),
+        ]
+
+
+class TeamInvitation(models.Model):
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="invitations")
+    code_digest = models.CharField(max_length=64, unique=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class HackathonRegistration(models.Model):
+    class PaymentStatus(models.TextChoices):
+        AWAITING_PAYMENT = "awaiting_payment", "Awaiting payment"
+        PAYMENT_PROCESSING = "payment_processing", "Payment processing"
+        CONFIRMED = "confirmed", "Confirmed"
+        PAYMENT_FAILED = "payment_failed", "Payment failed"
+        PAYMENT_EXPIRED = "payment_expired", "Payment expired"
+        REFUNDED = "refunded", "Refunded"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    hackathon = models.ForeignKey(
+        Hackathon, on_delete=models.CASCADE, related_name="registrations"
+    )
+    team_name = models.CharField(max_length=120)
+    team = models.ForeignKey(
+        Team, on_delete=models.SET_NULL, null=True, blank=True, related_name="registrations"
+    )
+    selected_domains = models.ManyToManyField(
+        HackathonDomain, blank=True, related_name="registrations"
+    )
+    payment_status = models.CharField(
+        max_length=24, choices=PaymentStatus.choices, default=PaymentStatus.CONFIRMED,
+        db_index=True,
+    )
+    registered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "hackathon"], name="unique_hackathon_registration"
+            )
+        ]
+        ordering = ["-registered_at"]
+
+
+class TeamPayment(models.Model):
+    """One durable payment/order record per team; retries reuse its payable order."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PROCESSING = "processing", "Processing"
+        SUCCESSFUL = "successful", "Successful"
+        FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+        REFUNDED = "refunded", "Refunded"
+
+    hackathon = models.ForeignKey(
+        Hackathon, on_delete=models.PROTECT, related_name="team_payments"
+    )
+    team = models.OneToOneField(
+        Team, on_delete=models.PROTECT, related_name="payment"
+    )
+    paying_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="team_payments",
+    )
+    fee_per_person = models.DecimalField(max_digits=10, decimal_places=2)
+    participant_count = models.PositiveSmallIntegerField()
+    amount_paise = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default="INR")
+    razorpay_order_id = models.CharField(max_length=80, unique=True, null=True, blank=True)
+    razorpay_payment_id = models.CharField(max_length=80, unique=True, null=True, blank=True)
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True
+    )
+    verified_reference = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    successful_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["hackathon", "status"], name="team_pay_hack_status_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                check=Q(participant_count__gte=1), name="team_payment_participants_positive"
+            ),
+            models.CheckConstraint(
+                check=Q(amount_paise__gt=0), name="team_payment_amount_positive"
+            ),
+        ]
+
+
+class RazorpayWebhookEvent(models.Model):
+    """Unique provider event IDs make webhook retries safe to process idempotently."""
+
+    event_id = models.CharField(max_length=100, unique=True)
+    event_type = models.CharField(max_length=100)
+    processed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class TeamPaymentRefund(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+
+    payment = models.ForeignKey(
+        TeamPayment, on_delete=models.PROTECT, related_name="refunds"
+    )
+    razorpay_refund_id = models.CharField(max_length=80, unique=True, null=True, blank=True)
+    amount_paise = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    reason = models.CharField(max_length=500, blank=True)
+    initiated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                check=Q(amount_paise__gt=0), name="team_refund_amount_positive"
+            ),
+        ]
+
+
+class HackathonSubmission(models.Model):
+    class EvaluationStatus(models.TextChoices):
+        PENDING = "pending", "Pending"
+        UNDER_REVIEW = "under_review", "Under review"
+        REVIEWED = "reviewed", "Reviewed"
+        ACCEPTED = "accepted", "Accepted"
+        NEEDS_CHANGES = "needs_changes", "Needs changes"
+        REJECTED = "rejected", "Rejected"
+        RESUBMISSION_REQUIRED = "resubmission_required", "Resubmission required"
+
+    registration = models.ForeignKey(
+        HackathonRegistration,
+        on_delete=models.CASCADE,
+        related_name="submissions",
+    )
+    round_name = models.CharField(max_length=120)
+    submission_url = models.URLField(blank=True)
+    submission_notes = models.TextField(blank=True)
+    project_description = models.TextField(blank=True)
+    submission_data = JSONTextField(default=dict, blank=True)
+    evaluation_status = models.CharField(
+        max_length=24, choices=EvaluationStatus.choices, default=EvaluationStatus.PENDING
+    )
+    evaluation_notes = models.TextField(blank=True)
+    evaluation_score = models.PositiveSmallIntegerField(null=True, blank=True)
+    score_breakdown = JSONTextField(default=dict, blank=True)
+    evaluated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="hackathon_evaluations",
+    )
+    is_resubmission_enabled = models.BooleanField(default=False)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["registration", "round_name"],
+                name="unique_hackathon_round_submission",
+            )
+        ]
+        ordering = ["-submitted_at"]
+
+
+class SubmissionFile(models.Model):
+    submission = models.ForeignKey(
+        HackathonSubmission, on_delete=models.CASCADE, related_name="files"
+    )
+    file = models.FileField(upload_to="hackathons/submissions/")
+    original_name = models.CharField(max_length=255)
+    field_key = models.CharField(max_length=64, blank=True)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+
+class EvaluationHistory(models.Model):
+    submission = models.ForeignKey(
+        HackathonSubmission, on_delete=models.CASCADE, related_name="evaluation_history"
+    )
+    evaluator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    status = models.CharField(max_length=24)
+    score = models.PositiveSmallIntegerField(null=True, blank=True)
+    score_breakdown = JSONTextField(default=dict, blank=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class HackathonNotification(models.Model):
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="hackathon_notifications"
+    )
+    hackathon = models.ForeignKey(
+        Hackathon, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="notifications",
+    )
+    title = models.CharField(max_length=180)
+    message = models.TextField()
+    kind = models.CharField(max_length=32, default="update")
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class HackathonCertificate(models.Model):
+    registration = models.ForeignKey(
+        HackathonRegistration, on_delete=models.CASCADE, related_name="certificates"
+    )
+    certificate_id = models.CharField(max_length=40, unique=True)
+    category = models.CharField(max_length=100)
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    issued_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["registration", "category"], name="unique_registration_certificate_category"
+            )
+        ]
+
+
+class HackathonAuditLog(models.Model):
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    hackathon = models.ForeignKey(
+        Hackathon, on_delete=models.CASCADE, null=True, blank=True, related_name="audit_events"
+    )
+    action = models.CharField(max_length=80)
+    details = JSONTextField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Certificate(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+        REVOKED = "revoked", "Revoked"
+
+    certificate_id = models.CharField(max_length=40, unique=True)
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="certificates",
+    )
+    hackathon = models.ForeignKey(
+        Hackathon,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="certificates",
+    )
+    team = models.ForeignKey(
+        Team,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="certificates",
+    )
+    team_name = models.CharField(max_length=120, blank=True)
+    award_position = models.CharField(max_length=120, blank=True)
+    recipient_name = models.CharField(max_length=160)
+    registration_number = models.CharField(max_length=80, blank=True)
+    department = models.CharField(max_length=120, blank=True)
+    college = models.CharField(max_length=180, blank=True)
+    certificate_type = models.CharField(max_length=120)
+    event_name = models.CharField(max_length=180)
+    event_category = models.CharField(max_length=120, blank=True)
+    event_description = models.TextField(blank=True)
+    event_date = models.DateField(null=True, blank=True)
+    completion_date = models.DateField(null=True, blank=True)
+    issue_date = models.DateField(null=True, blank=True)
+    event_mode = models.CharField(max_length=20, default="Offline")
+    template = models.CharField(max_length=40, default="classic-gold")
+    title = models.CharField(max_length=180)
+    description = models.TextField(blank=True)
+    achievement_statement = models.TextField(blank=True)
+    signatory_name = models.CharField(max_length=160, blank=True)
+    signatory_designation = models.CharField(max_length=160, blank=True)
+    second_signatory_name = models.CharField(max_length=160, blank=True)
+    second_signatory_designation = models.CharField(max_length=160, blank=True)
+    community_lead_signature = models.ImageField(upload_to="certificates/signatures/", blank=True)
+    community_member_signature = models.ImageField(upload_to="certificates/signatures/", blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_certificates",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class CertificateAudit(models.Model):
+    certificate = models.ForeignKey(
+        Certificate, on_delete=models.CASCADE, related_name="audit_events"
+    )
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    action = models.CharField(max_length=40)
+    details = JSONTextField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class MentoringSession(ManagedContent):
+    starts_at = models.DateTimeField()
+    location = models.CharField(max_length=180, blank=True)
+
+
+class MentoringRegistration(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    session = models.ForeignKey(
+        MentoringSession, on_delete=models.CASCADE, related_name="registrations"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "session"], name="unique_mentoring_registration"
+            )
+        ]
+        ordering = ["-created_at"]
+
+
+class Announcement(models.Model):
+    title = models.CharField(max_length=180)
+    body = models.TextField()
+    is_published = models.BooleanField(default=False)
+    hackathon = models.ForeignKey(
+        Hackathon, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="announcements",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="announcements"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
