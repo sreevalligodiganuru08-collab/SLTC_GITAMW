@@ -15,6 +15,11 @@ class User(AbstractUser):
     email = models.EmailField(unique=True)
     full_name = models.CharField(max_length=160)
     role = models.CharField(max_length=12, choices=Role.choices, default=Role.STUDENT)
+    # Academic profile used by course access control. Students confirm it once;
+    # afterwards only a Lead (or an administrator) can change it.
+    branch = models.CharField(max_length=40, blank=True)
+    year_of_study = models.PositiveSmallIntegerField(null=True, blank=True)
+    roll_number = models.CharField(max_length=40, blank=True)
 
     def __str__(self):
         return self.username
@@ -39,6 +44,27 @@ class ManagedContent(models.Model):
 
 class Course(ManagedContent):
     resources = JSONTextField(default=list, blank=True)
+    short_description = models.CharField(max_length=240, blank=True)
+    instructor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="courses_instructed",
+    )
+    # Empty lists mean the course is assigned to every branch / year.
+    eligible_branches = JSONTextField(default=list, blank=True)
+    eligible_years = JSONTextField(default=list, blank=True)
+    starts_on = models.DateField(null=True, blank=True)
+    ends_on = models.DateField(null=True, blank=True)
+    banner = models.FileField(upload_to="courses/banners/", blank=True)
+    timetable_published = models.BooleanField(default=False)
+    chat_locked = models.BooleanField(default=False)
+
+    def is_eligible(self, user):
+        from .academics import matches_eligibility
+
+        return matches_eligibility(user, self.eligible_branches, self.eligible_years)
 
 
 class Enrollment(models.Model):
@@ -509,6 +535,15 @@ class Certificate(models.Model):
         blank=True,
         related_name="certificates",
     )
+    # Course completion certificates keep their record (and verification) even
+    # if the course itself is later deleted.
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="certificates",
+    )
     team_name = models.CharField(max_length=120, blank=True)
     award_position = models.CharField(max_length=120, blank=True)
     recipient_name = models.CharField(max_length=160)
@@ -603,3 +638,21 @@ class Announcement(models.Model):
     class Meta:
         ordering = ["-created_at"]
 
+
+
+# The Courses module keeps its models in a separate file; importing them here
+# registers them with Django (migrations, admin, relations).
+from .course_models import (  # noqa: E402,F401
+    CourseChatMessage,
+    CourseChatReaction,
+    CourseClassSlot,
+    CourseFeedback,
+    CourseMaterial,
+    CourseModule,
+    CourseModuleCompletion,
+    CourseTask,
+    CourseTaskFile,
+    CourseTaskSubmission,
+    CourseTest,
+    CourseTestAttempt,
+)

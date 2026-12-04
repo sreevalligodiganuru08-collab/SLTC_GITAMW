@@ -91,11 +91,23 @@ Main endpoints:
 
 - `GET /api/auth/csrf/`, `POST /api/auth/register/`, `POST /api/auth/login/`, `POST /api/auth/logout/`, `GET /api/auth/me/`
 - `GET/PATCH /api/profile/`
-- `GET/POST /api/courses/`, `PATCH/DELETE /api/courses/{id}/`, `POST /api/courses/{id}/enroll/`, `GET /api/enrollments/`, `PATCH /api/enrollments/{id}/`
+- `GET/POST /api/courses/`, `GET/PATCH/DELETE /api/courses/{id}/`, `POST /api/courses/{id}/enroll/`, `GET /api/enrollments/`, `PATCH /api/enrollments/{id}/` (Lead only) — see **Courses module** below
 - `GET/POST /api/bootcamps/`, `POST /api/bootcamps/{id}/register/`, `GET /api/bootcamp-registrations/`
 - `GET/POST /api/hackathons/`, `POST /api/hackathons/{id}/register/`, `POST /api/hackathons/{id}/submissions/`, `GET /api/hackathon-registrations/`, `GET /api/hackathon-submissions/`, `PATCH /api/hackathon-submissions/{id}/review/`
 - `GET/POST /api/mentoring-sessions/`, `POST /api/mentoring-sessions/{id}/register/`, `GET /api/mentoring-registrations/`
 - `GET/POST /api/announcements/`, `GET /api/students/`, `GET /api/students/{id}/`, `GET /api/activity/`, `GET /api/analytics/`
+
+### Courses module
+
+Courses follow the SLTC Courses Module architecture: **Student (eligible branch & year) → Access control → Student features**, and **Lead (course instructor) → Lead features**.
+
+- **Access control.** A student confirms their branch (`CSE`, `CSE (AI&ML)`, `ECE`, `EEE`) and year once (`GET/POST /api/courses/access/`). After that only a Lead can correct it (`GET /api/course-learners/?search=`, `PATCH /api/course-learners/{id}/access/`) or Django admin. A course lists `eligible_branches` and `eligible_years` (empty = all). Students see only published courses that match their branch **and** year; every course sub-resource re-checks this on the server.
+- **Student features:** course details and curriculum, published class timetable, classroom chat (doubts, replies, reactions), timed online tests (topic / weekly / class, autosaved, auto-submitted, answers revealed after the window closes), weekly tasks (screenshots, videos and links), progress, a feedback form, and the course completion certificate.
+- **Lead features:** create & assign courses, set eligibility, upload curriculum modules and materials, publish the timetable, manage the group chat (pin, resolve, delete, pause), create tests and see results, create & evaluate tasks, track learner progress (CSV export, mark complete), read feedback, and generate certificates (issued through the existing certificate system, so they also appear in **My Certificates**).
+- **Completion is Lead-controlled.** Students no longer mark a course complete themselves; Leads mark it from Progress or by issuing a certificate.
+- **Uploads** are stored privately under `backend/private_media/courses/` and served only through permission-checked endpoints, with an extension allow-list and file-signature checks: banners 5 MB (PNG/JPG/WebP), materials 25 MB (PDF, Office, ZIP, CSV, text, notebooks, images), task screenshots 10 MB, task videos 50 MB (MP4/MOV/WebM).
+- **API** (all under `/api/`): `courses/{id}/banner/`, `courses/{id}/modules/` (+ `modules/reorder/`), `course-modules/{id}/` (+ `completion/`), `courses/{id}/materials/`, `course-materials/{id}/` (+ `download/`), `courses/{id}/timetable/`, `course-timetable/{id}/`, `courses/{id}/chat/`, `course-chat/{id}/` (+ `reactions/`), `courses/{id}/tests/`, `course-tests/{id}/` (+ `start/`, `attempt/`, `submit/`, `results/`), `courses/{id}/tasks/`, `course-tasks/{id}/` (+ `submission/`, `submissions/`), `course-task-submissions/{id}/review/`, `course-task-files/{id}/download/`, `courses/{id}/progress/`, `courses/{id}/learners/{user_id}/status/`, `courses/{id}/feedback/`, `courses/{id}/certificates/`, `course-certificates/{id}/` (+ `download/`).
+- Code lives in `backend/sltc_portal/course_*.py`, `academics.py`, migration `0018_courses_module.py`, and `src/components/courses/` with styles in `src/courses.css`. Tests: `python backend\manage.py test sltc_portal.test_courses`.
 
 Hackathon rounds can each have their own submission deadline. Leads review submissions separately and must publish results before students can see evaluation statuses or feedback.
 
@@ -120,4 +132,5 @@ python backend\manage.py test sltc_portal
 - `src/data/siteContent.js` — editable activities, vision/mission, and team content
 - `src/components/Reveal.jsx` — scroll reveal wrapper
 - `src/styles.css` — theme, responsive layout and motion
+- `src/components/courses/` and `src/courses.css` — portal Courses module (student and Lead workspaces)
 - `public/assets/` — official SLTC logo assets
