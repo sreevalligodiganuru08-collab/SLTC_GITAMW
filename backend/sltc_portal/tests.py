@@ -203,6 +203,15 @@ class PortalAuthTests(TestCase):
         csrf_headers(student)
         self.register_student(student, "learner", "learner@example.com")
         self.sign_in(student, "learner", "learner@example.com")
+        # Course access control: students confirm their branch and year before seeing courses.
+        self.assertEqual(student.get("/api/courses/").data, [])
+        confirmed = student.post(
+            "/api/courses/access/",
+            {"branch": "CSE (AI&ML)", "year_of_study": 3},
+            format="json",
+            **csrf_headers(student),
+        )
+        self.assertEqual(confirmed.status_code, 200, confirmed.data)
         listing = student.get("/api/courses/")
         self.assertEqual(listing.status_code, 200)
         self.assertEqual(listing.data[0]["resources"], ["https://example.com/guide"])
@@ -214,11 +223,19 @@ class PortalAuthTests(TestCase):
             **csrf_headers(student),
         )
         self.assertEqual(enrolled.status_code, 201)
-        completed = student.patch(
+        # Completion is recorded by the course Lead, not self-reported by the student.
+        self_marked = student.patch(
             "/api/enrollments/{}/".format(enrolled.data["id"]),
             {"status": "completed"},
             format="json",
             **csrf_headers(student),
+        )
+        self.assertEqual(self_marked.status_code, 403)
+        completed = self.client.patch(
+            "/api/enrollments/{}/".format(enrolled.data["id"]),
+            {"status": "completed"},
+            format="json",
+            **csrf_headers(self.client),
         )
         self.assertEqual(completed.status_code, 200)
         self.assertEqual(completed.data["status"], "completed")

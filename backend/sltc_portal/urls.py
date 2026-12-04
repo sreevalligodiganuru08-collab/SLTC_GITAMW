@@ -1,5 +1,7 @@
 from django.urls import path
 
+from .course_urls import urlpatterns as course_urlpatterns
+
 from .views import (
     ActivityView,
     AnalyticsView,
@@ -9,13 +11,8 @@ from .views import (
     BootcampListCreateView,
     BootcampRegistrationListView,
     BootcampRegisterView,
-    CourseDetailView,
-    CourseEnrollView,
-    CourseListCreateView,
     CsrfView,
     CurrentUserView,
-    EnrollmentDetailView,
-    EnrollmentListView,
     HackathonDetailView,
     HackathonListCreateView,
     HackathonRegisterView,
@@ -83,11 +80,6 @@ urlpatterns = [
     path("certificates/<int:pk>/", CertificateDetailView.as_view(), name="certificate-detail"),
     path("general-certificates/<int:pk>/download/", CertificateDownloadView.as_view(), name="certificate-pdf"),
     path("certificates/verify/<str:certificate_id>/", CertificateVerificationView.as_view(), name="certificate-verification"),
-    path("courses/", CourseListCreateView.as_view(), name="courses"),
-    path("courses/<int:pk>/", CourseDetailView.as_view(), name="course-detail"),
-    path("courses/<int:pk>/enroll/", CourseEnrollView.as_view(), name="course-enroll"),
-    path("enrollments/", EnrollmentListView.as_view(), name="enrollments"),
-    path("enrollments/<int:pk>/", EnrollmentDetailView.as_view(), name="enrollment-detail"),
     path("bootcamps/", BootcampListCreateView.as_view(), name="bootcamps"),
     path("bootcamps/<int:pk>/", BootcampDetailView.as_view(), name="bootcamp-detail"),
     path("bootcamps/<int:pk>/register/", BootcampRegisterView.as_view(), name="bootcamp-register"),
@@ -136,3 +128,6 @@ urlpatterns = [
     path("activity/", ActivityView.as_view(), name="activity"),
     path("analytics/", AnalyticsView.as_view(), name="analytics"),
 ]
+
+# Courses module (curriculum, timetable, chat, tests, tasks, progress, feedback, certificates).
+urlpatterns += course_urlpatterns

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowUpRight,
@@ -30,6 +30,8 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { portalApi } from '../lib/portalApi.js'
 import HackathonWorkspace from './HackathonWorkspace.jsx'
 import CertificateWorkspace from './CertificateWorkspace.jsx'
+import CourseWorkspace from './courses/CourseWorkspace.jsx'
+import CourseEditor from './courses/CourseEditor.jsx'
 
 const studentNavigation = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -456,6 +458,7 @@ export default function PortalDashboard() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [editor, setEditor] = useState(null)
+  const [focusCourseId, setFocusCourseId] = useState(null)
   const [search, setSearch] = useState('')
   const [profileDraft, setProfileDraft] = useState(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -468,6 +471,7 @@ export default function PortalDashboard() {
 
   const isLead = user?.role === 'lead'
   const navigation = isLead ? leadNavigation : studentNavigation
+  const clearCourseFocus = useCallback(() => setFocusCourseId(null), [])
 
   async function loadData(role) {
     const routes = {
@@ -628,55 +632,6 @@ export default function PortalDashboard() {
       </button>
       <button className="portal-small-button portal-danger-button" onClick={() => removeItem(type, item)}>Delete</button>
     </div>
-  )
-
-  const renderCourses = (management = false) => (
-    <>
-      {data.courses.length === 0 ? (
-        <EmptyState title="No courses yet" detail={management ? 'Create a course when learning content is ready.' : 'Published courses will appear here when SLTC adds them.'} />
-      ) : (
-        <div className="portal-card-grid">
-          {data.courses.map((course) => {
-            const enrollmentCount = data.enrollments.filter((entry) => entry.course.id === course.id).length
-            const enrollment = currentActivity.courses.find((entry) => entry.course.id === course.id)
-            return (
-              <PortalCard key={course.id} eyebrow={course.is_published ? 'COURSE' : 'UNPUBLISHED'} title={course.title}>
-                <p>{course.description}</p>
-                {course.resources?.length > 0 && (
-                  <ul className="portal-resource-list">
-                    {course.resources.map((resource) => (
-                      <li key={resource}><a href={resource} target="_blank" rel="noreferrer">Learning resource <ArrowUpRight size={13} /></a></li>
-                    ))}
-                  </ul>
-                )}
-                {isLead ? (
-                  <>
-                    <span className="portal-inline-meta">{enrollmentCount} enrolled</span>
-                    {data.enrollments.filter((entry) => entry.course.id === course.id).map((entry) => (
-                      <span className="portal-inline-meta" key={entry.id}>{entry.user.full_name}</span>
-                    ))}
-                  </>
-                ) : enrollment ? (
-                  <>
-                    <span className="portal-inline-meta"><Check size={14} /> {enrollment.status === 'completed' ? 'Completed' : 'In progress'}</span>
-                    {enrollment.status === 'ongoing' && <button
-                      className="portal-card-action"
-                      disabled={busy}
-                      onClick={() => mutate(`/api/enrollments/${enrollment.id}/`, 'PATCH', { status: 'completed' }, 'Course marked as completed.')}
-                    >Mark complete</button>}
-                  </>
-                ) : <button
-                      className="portal-card-action"
-                      disabled={busy}
-                      onClick={() => mutate(`/api/courses/${course.id}/enroll/`, 'POST', {}, 'Course added to your learning activity.')}
-                    >Enroll</button>}
-                {management && adminControls('courses', course)}
-              </PortalCard>
-            )
-          })}
-        </div>
-      )}
-    </>
   )
 
   const renderBootcamps = (management = false) => (
@@ -1143,6 +1098,23 @@ export default function PortalDashboard() {
 
   const renderContent = () => {
     if (editor) {
+      if (editor.type === 'courses') {
+        return (
+          <CourseEditor
+            key={`courses-${editor.item?.id || 'new'}`}
+            item={editor.item}
+            user={user}
+            onCancel={() => setEditor(null)}
+            onSaved={(savedCourse, message) => {
+              setEditor(null)
+              setError('')
+              setNotice(message)
+              setFocusCourseId(savedCourse.id)
+              loadData(user.role).catch((loadError) => setError(loadError.message || 'Courses could not be refreshed.'))
+            }}
+          />
+        )
+      }
       return editor.type === 'hackathons' ? (
         <HackathonBuilder
           key={`hackathons-${editor.item?.id || 'new'}`}
@@ -1164,7 +1136,16 @@ export default function PortalDashboard() {
     }
     switch (activeTab) {
       case 'overview': return renderOverview()
-      case 'courses': return renderCourses(isLead)
+      case 'courses': return (
+        <CourseWorkspace
+          courses={data.courses}
+          isLead={isLead}
+          user={user}
+          onReload={() => loadData(user.role).catch((loadError) => setError(loadError.message || 'Courses could not be refreshed.'))}
+          focusCourseId={focusCourseId}
+          onFocusHandled={clearCourseFocus}
+        />
+      )
       case 'bootcamps': return renderBootcamps(isLead)
       case 'hackathons': return isLead ? (
         <>

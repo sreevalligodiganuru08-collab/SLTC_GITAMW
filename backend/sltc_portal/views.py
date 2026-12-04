@@ -75,9 +75,7 @@ from .serializers import (
     AnnouncementSerializer,
     BootcampRegistrationSerializer,
     BootcampSerializer,
-    CourseSerializer,
     EnrollmentSerializer,
-    EnrollmentUpdateSerializer,
     HackathonRegistrationCreateSerializer,
     HackathonRegistrationSerializer,
     HackathonSerializer,
@@ -295,30 +293,6 @@ class LeadWriteDetailView(generics.RetrieveUpdateDestroyAPIView):
         return queryset
 
 
-class CourseListCreateView(LeadWriteListCreateView):
-    queryset = Course.objects.all()
-    model = Course
-    serializer_class = CourseSerializer
-
-
-class CourseDetailView(LeadWriteDetailView):
-    queryset = Course.objects.all()
-    model = Course
-    serializer_class = CourseSerializer
-
-
-class CourseEnrollView(APIView):
-    permission_classes = [permissions.IsAuthenticated, IsStudent]
-
-    def post(self, request, pk):
-        course = get_object_or_404(Course, pk=pk, is_published=True)
-        enrollment, created = Enrollment.objects.get_or_create(user=request.user, course=course)
-        return Response(
-            EnrollmentSerializer(enrollment).data,
-            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
-        )
-
-
 class BootcampListCreateView(LeadWriteListCreateView):
     queryset = Bootcamp.objects.all()
     model = Bootcamp
@@ -345,25 +319,6 @@ class BootcampRegisterView(APIView):
             BootcampRegistrationSerializer(registration).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
-
-
-class EnrollmentListView(generics.ListAPIView):
-    serializer_class = EnrollmentSerializer
-    permission_classes = [permissions.IsAuthenticated, IsLead]
-    queryset = Enrollment.objects.select_related("user", "course")
-
-
-class EnrollmentDetailView(generics.RetrieveUpdateAPIView):
-    serializer_class = EnrollmentUpdateSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        queryset = Enrollment.objects.select_related("course", "user")
-        if self.request.user.role == User.Role.STUDENT:
-            return queryset.filter(user=self.request.user)
-        if self.request.user.role == User.Role.LEAD:
-            return queryset
-        return queryset.none()
 
 
 class BootcampRegistrationListView(generics.ListAPIView):
@@ -1661,7 +1616,8 @@ def build_general_certificate_pdf(certificate):
         if event_dates:
             page.setFillColor(navy)
             page.setFont("Helvetica-Bold", 8.25)
-            page.drawCentredString(width / 2, y - 3, "Event dates: {}".format(event_dates))
+            dates_label = "Course dates" if getattr(certificate, "event_category", "") == "Course" else "Event dates"
+            page.drawCentredString(width / 2, y - 3, "{}: {}".format(dates_label, event_dates))
 
         page.setStrokeColor(gold)
         page.setLineWidth(1)
