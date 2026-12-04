@@ -15,6 +15,7 @@ class User(AbstractUser):
     email = models.EmailField(unique=True)
     full_name = models.CharField(max_length=160)
     role = models.CharField(max_length=12, choices=Role.choices, default=Role.STUDENT)
+    position = models.CharField(max_length=80, blank=True)
 
     def __str__(self):
         return self.username
