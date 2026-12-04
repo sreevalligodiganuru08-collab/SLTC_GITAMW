@@ -27,7 +27,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie, csrf_protect
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 from rest_framework import generics, permissions, serializers, status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -42,6 +42,10 @@ from .models import (
     Enrollment,
     Hackathon,
     HackathonDomain,
+    HackathonFeedbackAnswer,
+    HackathonFeedbackForm,
+    HackathonFeedbackQuestion,
+    HackathonFeedbackResponse,
     HackathonRegistration,
     HackathonSubmission,
     HackathonNotification,
@@ -80,6 +84,9 @@ from .serializers import (
     EnrollmentUpdateSerializer,
     HackathonRegistrationCreateSerializer,
     HackathonRegistrationSerializer,
+    HackathonFeedbackFormSerializer,
+    HackathonFeedbackFormUpdateSerializer,
+    HackathonFeedbackSubmissionSerializer,
     HackathonSerializer,
     HackathonSubmissionCreateSerializer,
     HackathonSubmissionReviewSerializer,
@@ -119,6 +126,129 @@ def validate_selected_domains(hackathon, domain_ids):
     if domain_ids[0] not in {domain.id for domain in available}:
         raise ValidationError({"selected_domain_ids": "Choose one of this hackathon's available domains."})
     return [available[next(index for index, domain in enumerate(available) if domain.id == domain_ids[0])]]
+
+
+DEFAULT_FEEDBACK_QUESTIONS = [
+    {
+        "text": "How would you rate your overall hackathon experience?",
+        "answer_type": HackathonFeedbackQuestion.AnswerType.RATING,
+        "is_required": True,
+    },
+    {
+        "text": "How was the event organization and management?",
+        "answer_type": HackathonFeedbackQuestion.AnswerType.RATING,
+        "is_required": True,
+    },
+    {
+        "text": "How helpful were the mentors and coordinators?",
+        "answer_type": HackathonFeedbackQuestion.AnswerType.RATING,
+        "is_required": True,
+    },
+    {
+        "text": "How would you rate the problem statements?",
+        "answer_type": HackathonFeedbackQuestion.AnswerType.RATING,
+        "is_required": True,
+    },
+    {
+        "text": "What did you enjoy most about this hackathon?",
+        "answer_type": HackathonFeedbackQuestion.AnswerType.LONG_ANSWER,
+        "is_required": False,
+    },
+    {
+        "text": "What challenges did you face during the hackathon?",
+        "answer_type": HackathonFeedbackQuestion.AnswerType.LONG_ANSWER,
+        "is_required": False,
+    },
+    {
+        "text": "What improvements would you suggest for future hackathons?",
+        "answer_type": HackathonFeedbackQuestion.AnswerType.LONG_ANSWER,
+        "is_required": False,
+    },
+    {
+        "text": "Would you participate in our future hackathons?",
+        "answer_type": HackathonFeedbackQuestion.AnswerType.SINGLE_CHOICE,
+        "options": ["Definitely", "Maybe", "No"],
+        "is_required": True,
+    },
+]
+FEEDBACK_EMOJI_RATINGS = ["😡", "😕", "😐", "😊", "🤩"]
+
+
+def get_feedback_hackathon_for_lead(request, pk):
+    hackathon = get_object_or_404(Hackathon, pk=pk)
+    user = request.user
+    is_admin = user.is_staff or user.is_superuser
+    if user.role != User.Role.LEAD and not is_admin:
+        raise PermissionDenied("Lead access is required to manage feedback.")
+    if not is_admin and hackathon.created_by_id != user.id:
+        raise PermissionDenied("You can only manage feedback for your own hackathons.")
+    return hackathon
+
+
+def get_feedback_student_registration(request, pk):
+    if request.user.role != User.Role.STUDENT:
+        raise PermissionDenied("Student access is required to submit hackathon feedback.")
+    hackathon = get_object_or_404(Hackathon, pk=pk, is_published=True)
+    registration = get_object_or_404(
+        HackathonRegistration,
+        hackathon=hackathon,
+        user=request.user,
+        payment_status=HackathonRegistration.PaymentStatus.CONFIRMED,
+    )
+    return hackathon, registration
+
+
+def validate_feedback_answer(question, value):
+    empty = value is None or value == "" or value == []
+    if question.answer_type in (
+        HackathonFeedbackQuestion.AnswerType.SHORT_ANSWER,
+        HackathonFeedbackQuestion.AnswerType.LONG_ANSWER,
+    ):
+        if not isinstance(value, str):
+            if empty:
+                value = ""
+            else:
+                raise ValidationError({"detail": "Text answers must be strings."})
+        value = value.strip()
+        limit = 500 if question.answer_type == HackathonFeedbackQuestion.AnswerType.SHORT_ANSWER else 5000
+        if len(value) > limit:
+            raise ValidationError({"detail": "A text answer is too long."})
+        empty = not value
+    elif question.answer_type == HackathonFeedbackQuestion.AnswerType.SINGLE_CHOICE:
+        if empty:
+            value = None
+        elif not isinstance(value, str) or value not in question.options:
+            raise ValidationError({"detail": "Choose one of the listed options."})
+    elif question.answer_type == HackathonFeedbackQuestion.AnswerType.MULTIPLE_CHOICE:
+        if empty:
+            value = []
+        elif (
+            not isinstance(value, list)
+            or any(not isinstance(option, str) or option not in question.options for option in value)
+            or len(value) != len(set(value))
+        ):
+            raise ValidationError({"detail": "Choose valid, non-duplicate options."})
+    elif question.answer_type == HackathonFeedbackQuestion.AnswerType.RATING:
+        if empty:
+            value = None
+        elif isinstance(value, bool) or not isinstance(value, int) or value < 1 or value > 5:
+            raise ValidationError({"detail": "Choose a rating from 1 to 5."})
+    elif question.answer_type == HackathonFeedbackQuestion.AnswerType.YES_NO:
+        if empty:
+            value = None
+        elif not isinstance(value, bool):
+            raise ValidationError({"detail": "Choose Yes or No."})
+    elif question.answer_type == HackathonFeedbackQuestion.AnswerType.EMOJI_RATING:
+        if empty:
+            value = None
+        elif not isinstance(value, str) or value not in FEEDBACK_EMOJI_RATINGS:
+            raise ValidationError({"detail": "Choose one of the available emoji ratings."})
+
+    if question.is_required and (empty or value is None):
+        raise ValidationError(
+            {"detail": "Answer the required question: {}".format(question.text)}
+        )
+    return value
 
 
 @method_decorator(ensure_csrf_cookie, name="dispatch")
@@ -489,6 +619,395 @@ class HackathonDetailView(LeadWriteDetailView):
                 actor=self.request.user, hackathon=hackathon,
                 action="schedule_updated", details={"changes": [title for title, _ in schedule_changes]},
             )
+
+
+class HackathonFeedbackManageView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsLeadOrAdmin]
+
+    def get(self, request, pk):
+        hackathon = get_feedback_hackathon_for_lead(request, pk)
+        form = HackathonFeedbackForm.objects.filter(hackathon=hackathon).first()
+        return Response(
+            HackathonFeedbackFormSerializer(form).data if form else None
+        )
+
+    def post(self, request, pk):
+        hackathon = get_feedback_hackathon_for_lead(request, pk)
+        with transaction.atomic():
+            form, created = HackathonFeedbackForm.objects.get_or_create(
+                hackathon=hackathon,
+                defaults={
+                    "created_by": request.user,
+                    "title": "{} Feedback".format(hackathon.title),
+                },
+            )
+            if created:
+                HackathonFeedbackQuestion.objects.bulk_create([
+                    HackathonFeedbackQuestion(
+                        form=form,
+                        order=index,
+                        options=question.get("options", []),
+                        **{
+                            key: value
+                            for key, value in question.items()
+                            if key != "options"
+                        }
+                    )
+                    for index, question in enumerate(DEFAULT_FEEDBACK_QUESTIONS)
+                ])
+        form.refresh_from_db()
+        return Response(
+            HackathonFeedbackFormSerializer(form).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+    def patch(self, request, pk):
+        hackathon = get_feedback_hackathon_for_lead(request, pk)
+        form = get_object_or_404(HackathonFeedbackForm, hackathon=hackathon)
+        serializer = HackathonFeedbackFormUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        questions = data["questions"]
+        if (
+            form.status == HackathonFeedbackForm.Status.PUBLISHED
+            and not questions
+        ):
+            raise ValidationError(
+                {"questions": "A published feedback form must have at least one question."}
+            )
+        existing_questions = {
+            question.id: question
+            for question in form.questions.all()
+        }
+        unknown_ids = [
+            item["id"] for item in questions
+            if "id" in item and item["id"] not in existing_questions
+        ]
+        if unknown_ids:
+            raise ValidationError({"questions": "A question does not belong to this feedback form."})
+
+        with transaction.atomic():
+            if "title" in data:
+                form.title = data["title"]
+            if "welcome_message" in data:
+                form.welcome_message = data["welcome_message"]
+            form.save()
+
+            retained_ids = []
+            for index, item in enumerate(questions):
+                question_data = dict(item)
+                question_data.pop("id", None)
+                question_data["order"] = index
+                question = existing_questions.get(item.get("id"))
+                if question:
+                    for field, value in question_data.items():
+                        setattr(question, field, value)
+                    question.is_active = True
+                    question.save()
+                    retained_ids.append(question.id)
+                else:
+                    question = HackathonFeedbackQuestion.objects.create(
+                        form=form, **question_data
+                    )
+                    retained_ids.append(question.id)
+            form.questions.exclude(pk__in=retained_ids).update(is_active=False)
+
+        form.refresh_from_db()
+        return Response(HackathonFeedbackFormSerializer(form).data)
+
+
+class HackathonFeedbackPublishView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsLeadOrAdmin]
+
+    def post(self, request, pk):
+        hackathon = get_feedback_hackathon_for_lead(request, pk)
+        form = get_object_or_404(HackathonFeedbackForm, hackathon=hackathon)
+        if not form.questions.filter(is_active=True).exists():
+            raise ValidationError({"detail": "Add at least one question before publishing."})
+        form.status = HackathonFeedbackForm.Status.PUBLISHED
+        form.published_at = timezone.now()
+        form.closed_at = None
+        form.save(update_fields=["status", "published_at", "closed_at", "updated_at"])
+        return Response(HackathonFeedbackFormSerializer(form).data)
+
+
+class HackathonFeedbackCloseView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsLeadOrAdmin]
+
+    def post(self, request, pk):
+        hackathon = get_feedback_hackathon_for_lead(request, pk)
+        form = get_object_or_404(HackathonFeedbackForm, hackathon=hackathon)
+        if form.status != HackathonFeedbackForm.Status.PUBLISHED:
+            raise ValidationError({"detail": "Only a published feedback form can be closed."})
+        form.status = HackathonFeedbackForm.Status.CLOSED
+        form.closed_at = timezone.now()
+        form.save(update_fields=["status", "closed_at", "updated_at"])
+        return Response(HackathonFeedbackFormSerializer(form).data)
+
+
+class HackathonFeedbackResponsesView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsLeadOrAdmin]
+
+    def get(self, request, pk):
+        hackathon = get_feedback_hackathon_for_lead(request, pk)
+        form = HackathonFeedbackForm.objects.filter(hackathon=hackathon).first()
+        registrations = list(
+            HackathonRegistration.objects.filter(
+                hackathon=hackathon,
+                payment_status=HackathonRegistration.PaymentStatus.CONFIRMED,
+            ).select_related("user", "team")
+        )
+        responses = {}
+        if form:
+            responses = {
+                response.student_id: response
+                for response in form.responses.all()
+            }
+
+        results = []
+        for registration in registrations:
+            user = registration.user
+            feedback_response = responses.get(user.id)
+            results.append({
+                "student_id": user.id,
+                "student_name": user.full_name or user.username,
+                "roll_number": user.username,
+                "team_name": (
+                    registration.team.name if registration.team else registration.team_name
+                ),
+                "status": "submitted" if feedback_response else "pending",
+                "response_id": feedback_response.id if feedback_response else None,
+                "submitted_at": (
+                    feedback_response.submitted_at.isoformat()
+                    if feedback_response else None
+                ),
+            })
+
+        filter_status = request.query_params.get("status", "all")
+        if filter_status not in {"all", "submitted", "pending"}:
+            raise ValidationError({"status": "Use all, submitted, or pending."})
+        if filter_status != "all":
+            results = [row for row in results if row["status"] == filter_status]
+        search = request.query_params.get("search", "").strip().casefold()
+        if search:
+            results = [
+                row for row in results
+                if search in row["student_name"].casefold()
+                or search in row["roll_number"].casefold()
+                or search in row["team_name"].casefold()
+            ]
+        team_filter = request.query_params.get("team", "").strip().casefold()
+        if team_filter:
+            results = [
+                row for row in results
+                if row["team_name"].casefold() == team_filter
+            ]
+        ordering = request.query_params.get("ordering", "-submitted_at")
+        if ordering not in {"submitted_at", "-submitted_at"}:
+            raise ValidationError({"ordering": "Use submitted_at or -submitted_at."})
+        results.sort(
+            key=lambda row: row["submitted_at"] or "",
+            reverse=ordering == "-submitted_at",
+        )
+
+        submitted_count = sum(
+            registration.user_id in responses for registration in registrations
+        )
+        total_count = len(registrations)
+        teams = sorted({
+            registration.team.name if registration.team else registration.team_name
+            for registration in registrations
+        }, key=str.casefold)
+        analytics = []
+        if form:
+            question_groups = {}
+            for answer in HackathonFeedbackAnswer.objects.filter(
+                response__form=form
+            ).order_by("question__order", "id").iterator():
+                value = answer.value
+                if value is None or value == "" or value == []:
+                    continue
+                key = (
+                    answer.question_id,
+                    answer.question_text_snapshot,
+                    answer.answer_type_snapshot,
+                    tuple(answer.options_snapshot or []),
+                )
+                group = question_groups.setdefault(key, {
+                    "question": answer.question_text_snapshot,
+                    "answer_type": answer.answer_type_snapshot,
+                    "responses": 0,
+                    "rating_total": 0,
+                    "rating_count": 0,
+                    "distribution": {},
+                })
+                group["responses"] += 1
+                if answer.answer_type_snapshot == HackathonFeedbackQuestion.AnswerType.RATING:
+                    if isinstance(value, int) and not isinstance(value, bool):
+                        group["rating_total"] += value
+                        group["rating_count"] += 1
+                if answer.answer_type_snapshot in {
+                    HackathonFeedbackQuestion.AnswerType.SINGLE_CHOICE,
+                    HackathonFeedbackQuestion.AnswerType.MULTIPLE_CHOICE,
+                    HackathonFeedbackQuestion.AnswerType.RATING,
+                    HackathonFeedbackQuestion.AnswerType.YES_NO,
+                    HackathonFeedbackQuestion.AnswerType.EMOJI_RATING,
+                }:
+                    distribution_values = value if isinstance(value, list) else [value]
+                    for item in distribution_values:
+                        label = (
+                            "Yes" if item is True else "No" if item is False
+                            else str(item)
+                        )
+                        group["distribution"][label] = (
+                            group["distribution"].get(label, 0) + 1
+                        )
+            for group in question_groups.values():
+                analytics.append({
+                    "question": group["question"],
+                    "answer_type": group["answer_type"],
+                    "responses": group["responses"],
+                    "average_rating": (
+                        round(group["rating_total"] / group["rating_count"], 2)
+                        if group["rating_count"] else None
+                    ),
+                    "distribution": [
+                        {"label": label, "count": count}
+                        for label, count in group["distribution"].items()
+                    ],
+                })
+        return Response({
+            "form_status": form.status if form else None,
+            "total_registrations": total_count,
+            "submitted_count": submitted_count,
+            "pending_count": total_count - submitted_count,
+            "response_rate": round(submitted_count * 100 / total_count, 1) if total_count else 0,
+            "teams": teams,
+            "analytics": analytics,
+            "results": results,
+        })
+
+
+class HackathonFeedbackResponseDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsLeadOrAdmin]
+
+    def get(self, request, pk, response_id):
+        hackathon = get_feedback_hackathon_for_lead(request, pk)
+        feedback_response = get_object_or_404(
+            HackathonFeedbackResponse.objects.select_related("student", "form")
+            .prefetch_related("answers"),
+            pk=response_id,
+            form__hackathon=hackathon,
+        )
+        registration = HackathonRegistration.objects.filter(
+            hackathon=hackathon, user=feedback_response.student
+        ).select_related("team").first()
+        return Response({
+            "id": feedback_response.id,
+            "student_id": feedback_response.student_id,
+            "student_name": (
+                feedback_response.student.full_name
+                or feedback_response.student.username
+            ),
+            "roll_number": feedback_response.student.username,
+            "team_name": (
+                registration.team.name if registration and registration.team
+                else registration.team_name if registration else ""
+            ),
+            "submitted_at": feedback_response.submitted_at.isoformat(),
+            "answers": [{
+                "question_text": answer.question_text_snapshot,
+                "answer_type": answer.answer_type_snapshot,
+                "options": answer.options_snapshot,
+                "value": answer.value,
+            } for answer in feedback_response.answers.all()],
+        })
+
+
+class StudentHackathonFeedbackView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsStudent]
+
+    def get(self, request, pk):
+        hackathon, _ = get_feedback_student_registration(request, pk)
+        form = HackathonFeedbackForm.objects.filter(hackathon=hackathon).first()
+        if not form:
+            return Response({"available": False, "status": "unavailable"})
+        if form.status != HackathonFeedbackForm.Status.PUBLISHED:
+            return Response({
+                "available": False,
+                "status": form.status,
+                "title": form.title,
+            })
+        existing_response = form.responses.filter(student=request.user).first()
+        if existing_response:
+            return Response({
+                "available": True,
+                "submitted": True,
+                "submitted_at": existing_response.submitted_at.isoformat(),
+            })
+        return Response({
+            "available": True,
+            "submitted": False,
+            "form": HackathonFeedbackFormSerializer(form).data,
+        })
+
+    def post(self, request, pk):
+        hackathon, _ = get_feedback_student_registration(request, pk)
+        form = get_object_or_404(HackathonFeedbackForm, hackathon=hackathon)
+        if form.status != HackathonFeedbackForm.Status.PUBLISHED:
+            raise ValidationError({"detail": "This feedback form is not accepting responses."})
+        submission = HackathonFeedbackSubmissionSerializer(data=request.data)
+        submission.is_valid(raise_exception=True)
+        submitted_answers = submission.validated_data["answers"]
+        submitted_ids = [answer["question_id"] for answer in submitted_answers]
+        if len(submitted_ids) != len(set(submitted_ids)):
+            raise ValidationError({"answers": "A question can only be answered once."})
+        questions = list(form.questions.filter(is_active=True))
+        if not questions:
+            raise ValidationError({"detail": "This feedback form has no active questions."})
+        question_map = {question.id: question for question in questions}
+        if any(question_id not in question_map for question_id in submitted_ids):
+            raise ValidationError({"answers": "An answer refers to an unavailable question."})
+        values = {answer["question_id"]: answer["value"] for answer in submitted_answers}
+        cleaned_answers = []
+        for question in questions:
+            value = validate_feedback_answer(question, values.get(question.id))
+            cleaned_answers.append((question, value))
+
+        try:
+            with transaction.atomic():
+                locked_form = HackathonFeedbackForm.objects.select_for_update().get(
+                    pk=form.pk
+                )
+                if locked_form.status != HackathonFeedbackForm.Status.PUBLISHED:
+                    raise ValidationError(
+                        {"detail": "This feedback form is not accepting responses."}
+                    )
+                feedback_response = HackathonFeedbackResponse.objects.create(
+                    form=locked_form, student=request.user
+                )
+                HackathonFeedbackAnswer.objects.bulk_create([
+                    HackathonFeedbackAnswer(
+                        response=feedback_response,
+                        question=question,
+                        question_text_snapshot=question.text,
+                        answer_type_snapshot=question.answer_type,
+                        options_snapshot=question.options,
+                        value=value,
+                    )
+                    for question, value in cleaned_answers
+                ])
+        except IntegrityError:
+            raise ValidationError(
+                {"detail": "You have already submitted feedback for this hackathon."}
+            )
+        return Response(
+            {
+                "detail": "Feedback submitted successfully.",
+                "submitted_at": feedback_response.submitted_at.isoformat(),
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class HackathonRegisterView(APIView):
