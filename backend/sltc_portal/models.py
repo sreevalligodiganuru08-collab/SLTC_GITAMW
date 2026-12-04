@@ -15,6 +15,7 @@ class User(AbstractUser):
     email = models.EmailField(unique=True)
     full_name = models.CharField(max_length=160)
     role = models.CharField(max_length=12, choices=Role.choices, default=Role.STUDENT)
+    position = models.CharField(max_length=80, blank=True)
     # Academic profile used by course access control. Students confirm it once;
     # afterwards only a Lead (or an administrator) can change it.
     branch = models.CharField(max_length=40, blank=True)

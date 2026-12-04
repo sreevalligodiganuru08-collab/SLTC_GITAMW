@@ -118,8 +118,15 @@ class LoginSerializer(serializers.Serializer):
 class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "username", "email", "full_name", "role"]
+        fields = ["id", "username", "email", "full_name", "role", "position"]
         read_only_fields = ["id", "role"]
+
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get("request")
+        if getattr(getattr(request, "user", None), "role", None) != User.Role.LEAD:
+            fields["position"].read_only = True
+        return fields
 
     def validate_username(self, value):
         value = value.strip().lower()
