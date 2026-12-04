@@ -10,7 +10,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('sltc_portal', '0017_alter_hackathonregistration_payment_status'),
+        ('sltc_portal', '0018_hackathonfeedbackform_hackathonfeedbackresponse_and_more'),
     ]
 
     operations = [
