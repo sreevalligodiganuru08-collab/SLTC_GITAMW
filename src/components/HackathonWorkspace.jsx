@@ -5,12 +5,12 @@ import EventCertificateWorkspace from './EventCertificateWorkspace.jsx'
 
 const studentTabs = [
   ['explore', 'Explore'], ['teams', 'My teams'], ['problems', 'Problem statements'],
-  ['leaderboard', 'Leaderboard'], ['certificates', 'Certificates'], ['notifications', 'Notifications'],
+  ['leaderboard', 'Leaderboard'], ['certificates', 'Certificates'], ['feedback', 'Feedback'], ['notifications', 'Notifications'],
 ]
 const leadTabs = [
   ['overview', 'Overview', BarChart3], ['teams', 'Teams', UsersRound], ['problems', 'Problem statements', FileText],
   ['rounds', 'Rounds & Submissions', ShieldCheck], ['leaderboard', 'Results', Flag],
-  ['payments', 'Payments', Database], ['certificates', 'Certificates', Download],
+  ['payments', 'Payments', Database], ['certificates', 'Certificates', Download], ['feedback', 'Feedback', FileText],
 ]
 
 function eventStatus(hackathon) {
@@ -24,6 +24,19 @@ function dateLabel(value) {
   if (!value) return 'Date to be announced'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? 'Date to be announced' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+function feedbackOptions(question) {
+  if (Array.isArray(question?.options)) return question.options
+  if (typeof question?.options === 'string') {
+    try {
+      const parsed = JSON.parse(question.options)
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  }
+  return []
 }
 
 function teamIdentifier(id) {
@@ -98,6 +111,16 @@ export default function HackathonWorkspace({
   const [problems, setProblems] = useState([])
   const [leaderboard, setLeaderboard] = useState(null)
   const [certificates, setCertificates] = useState([])
+  const [feedbackForm, setFeedbackForm] = useState(null)
+  const [feedbackStats, setFeedbackStats] = useState(null)
+  const [feedbackLoading, setFeedbackLoading] = useState(false)
+  const [feedbackDraft, setFeedbackDraft] = useState({})
+  const [feedbackResponse, setFeedbackResponse] = useState(null)
+  const [feedbackResponseStatus, setFeedbackResponseStatus] = useState('all')
+  const [feedbackTeamFilter, setFeedbackTeamFilter] = useState('')
+  const [feedbackSearch, setFeedbackSearch] = useState('')
+  const [feedbackOrdering, setFeedbackOrdering] = useState('-submitted_at')
+  const [feedbackDetail, setFeedbackDetail] = useState(null)
   const [notifications, setNotifications] = useState([])
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -177,6 +200,13 @@ export default function HackathonWorkspace({
       .then(setLeadPayments)
       .catch((loadError) => setError(loadError.message || 'Unable to load payment records.'))
   }, [isLead, tab, paymentHackathonFilter, paymentTeamFilter, paymentStatusFilter])
+  useEffect(() => {
+    setFeedbackForm(null)
+    setFeedbackStats(null)
+    setFeedbackResponse(null)
+    setFeedbackDetail(null)
+    setFeedbackDraft({})
+  }, [selected?.id, isLead])
   const workspaceLoader = useRef(loadWorkspace)
   const parentReload = useRef(onReload)
   workspaceLoader.current = loadWorkspace
@@ -207,6 +237,66 @@ export default function HackathonWorkspace({
       setError(actionError.message || 'The request could not be completed.')
     } finally { setBusy(false) }
   }
+
+  async function loadFeedback() {
+    if (!selected) return
+    setFeedbackLoading(true)
+    try {
+      if (isLead) {
+        const query = new URLSearchParams({
+          status: feedbackResponseStatus,
+          ordering: feedbackOrdering,
+        })
+        if (feedbackTeamFilter) query.set('team', feedbackTeamFilter)
+        if (feedbackSearch.trim()) query.set('search', feedbackSearch.trim())
+        const [form, stats] = await Promise.all([
+          portalApi(`/api/hackathons/${selected.id}/feedback/`),
+          portalApi(`/api/hackathons/${selected.id}/feedback/responses/?${query.toString()}`),
+        ])
+        setFeedbackForm(form)
+        setFeedbackStats(stats)
+      } else {
+        if (currentRegistration?.payment_status !== 'confirmed') {
+          setFeedbackResponse({ available: false, status: 'not_registered' })
+          setFeedbackForm(null)
+          return
+        }
+        const result = await portalApi(`/api/hackathons/${selected.id}/feedback/respond/`)
+        setFeedbackResponse(result)
+        setFeedbackForm(result.form || null)
+        setFeedbackDraft({})
+      }
+    } catch (feedbackError) {
+      setError(feedbackError.message || 'Unable to load hackathon feedback.')
+    } finally {
+      setFeedbackLoading(false)
+    }
+  }
+
+  const feedbackLoader = useRef(loadFeedback)
+  feedbackLoader.current = loadFeedback
+
+  async function feedbackAction(action, success) {
+    setBusy(true); setError(''); setNotice('')
+    try {
+      await action()
+      setNotice(success)
+      await loadFeedback()
+    } catch (actionError) {
+      setError(actionError.message || 'The feedback request could not be completed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    if (tab !== 'feedback' || !selected) return undefined
+    const timer = window.setTimeout(() => feedbackLoader.current(), isLead ? 250 : 0)
+    return () => window.clearTimeout(timer)
+  }, [
+    tab, selected?.id, isLead, feedbackResponseStatus, feedbackTeamFilter,
+    feedbackSearch, feedbackOrdering,
+  ])
 
   const filteredHackathons = useMemo(() => hackathons.filter((item) => {
     const matchesSearch = `${item.title} ${item.theme || ''} ${(item.domains || []).map((domain) => domain.name).join(' ')} ${item.description}`.toLowerCase().includes(search.toLowerCase())
@@ -816,6 +906,266 @@ export default function HackathonWorkspace({
     </div>
   )
 
+  const feedbackQuestionTypes = [
+    ['short_answer', 'Short answer'],
+    ['long_answer', 'Long answer'],
+    ['single_choice', 'Single choice'],
+    ['multiple_choice', 'Multiple choice'],
+    ['rating', '1–5 rating'],
+    ['yes_no', 'Yes / No'],
+    ['emoji_rating', 'Emoji rating'],
+  ]
+  const renderFeedback = () => {
+    if (!selected) {
+      return <div className="portal-empty"><strong>Select a hackathon</strong><p>Feedback is managed separately for each event.</p></div>
+    }
+
+    if (isLead) {
+      const form = feedbackForm
+      const choiceTypes = ['single_choice', 'multiple_choice']
+      const savePayload = form ? {
+        title: form.title,
+        welcome_message: form.welcome_message,
+        questions: (form.questions || []).map((question) => ({
+          ...(question.id ? { id: question.id } : {}),
+          text: question.text,
+          answer_type: question.answer_type,
+          options: choiceTypes.includes(question.answer_type) ? feedbackOptions(question) : [],
+          is_required: Boolean(question.is_required),
+        })),
+      } : null
+      const saveForm = async () => {
+        await portalApi(`/api/hackathons/${selected.id}/feedback/`, {
+          method: 'PATCH',
+          body: JSON.stringify(savePayload),
+        })
+      }
+      const formatAnswer = (answer) => {
+        if (answer == null || answer === '') return 'No answer'
+        if (typeof answer === 'boolean') return answer ? 'Yes' : 'No'
+        return Array.isArray(answer) ? answer.join(', ') : String(answer)
+      }
+      return <div className="hackathon-workspace-panel">
+        <div className="hackathon-workspace-heading">
+          <div><span className="portal-kicker">EVENT FEEDBACK</span><h3>{selected.title}</h3></div>
+          <select className="hackathon-filter" value={selectedId || ''} onChange={(event) => setSelectedId(event.target.value)} aria-label="Select hackathon feedback">
+            {hackathons.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+          </select>
+        </div>
+        {feedbackLoading && <p className="portal-loading-inline">Loading feedback form and responses...</p>}
+        {!feedbackLoading && !form && <section className="hackathon-feedback-create">
+          <h4>Create this event’s feedback form</h4>
+          <p>Start with eight suggested questions, then customize and publish them for registered students.</p>
+          <button type="button" className="portal-primary-button" disabled={busy} onClick={() => feedbackAction(
+            () => portalApi(`/api/hackathons/${selected.id}/feedback/`, { method: 'POST', body: JSON.stringify({}) }),
+            'Default feedback form created.',
+          )}>Create default form</button>
+        </section>}
+        {form && <>
+          <div className="hackathon-feedback-stats">
+            <article><span>Confirmed participants</span><strong>{feedbackStats?.total_registrations || 0}</strong></article>
+            <article><span>Responses received</span><strong>{feedbackStats?.submitted_count || 0}</strong></article>
+            <article><span>Pending responses</span><strong>{feedbackStats?.pending_count || 0}</strong></article>
+            <article><span>Response rate</span><strong>{feedbackStats?.response_rate || 0}%</strong></article>
+          </div>
+          {feedbackStats?.analytics?.length > 0 && <section className="hackathon-feedback-analytics">
+            <div><span className="portal-kicker">RESPONSE INSIGHTS</span><h4>Feedback analytics</h4></div>
+            <div className="hackathon-feedback-analytics-grid">{feedbackStats.analytics.map((item, index) => {
+              const maxCount = Math.max(1, ...item.distribution.map((entry) => entry.count))
+              return <article key={`${item.question}-${index}`}>
+                <strong>{item.question}</strong>
+                <span>{item.responses} response{item.responses === 1 ? '' : 's'}{item.average_rating != null ? ` · Average rating ${item.average_rating}/5` : ''}</span>
+                {item.distribution.length > 0 && <div className="hackathon-feedback-distribution">{item.distribution.map((entry) => <div key={entry.label}>
+                  <span>{entry.label}</span><div><i style={{ width: `${(entry.count / maxCount) * 100}%` }} /></div><b>{entry.count}</b>
+                </div>)}</div>}
+              </article>
+            })}</div>
+          </section>}
+          <section className="hackathon-feedback-builder">
+            <div className="hackathon-feedback-builder-heading">
+              <div><span className={`hackathon-feedback-status ${form.status}`}>{form.status}</span><h4>Form builder</h4></div>
+              <div className="hackathon-feedback-actions">
+                <button type="button" className="portal-secondary-button" disabled={busy} onClick={() => feedbackAction(saveForm, 'Feedback form saved.')}>Save changes</button>
+                {form.status === 'published'
+                  ? <button type="button" className="portal-secondary-button" disabled={busy} onClick={() => feedbackAction(() => portalApi(`/api/hackathons/${selected.id}/feedback/close/`, { method: 'POST', body: JSON.stringify({}) }), 'Feedback form closed.')}>Close form</button>
+                  : <button type="button" className="portal-primary-button" disabled={busy} onClick={() => feedbackAction(async () => {
+                    await saveForm()
+                    await portalApi(`/api/hackathons/${selected.id}/feedback/publish/`, { method: 'POST', body: JSON.stringify({}) })
+                  }, form.status === 'closed' ? 'Feedback form reopened.' : 'Feedback form published.')}>{form.status === 'closed' ? 'Reopen form' : 'Publish form'}</button>}
+              </div>
+            </div>
+            <label className="hackathon-feedback-field">Form title
+              <input value={form.title} maxLength={180} onChange={(event) => setFeedbackForm({ ...form, title: event.target.value })} />
+            </label>
+            <label className="hackathon-feedback-field">Welcome message
+              <textarea rows="2" maxLength={500} value={form.welcome_message} onChange={(event) => setFeedbackForm({ ...form, welcome_message: event.target.value })} />
+            </label>
+            <div className="hackathon-feedback-question-list">
+              {(form.questions || []).map((question, index) => <article className="hackathon-feedback-question" key={question.id || `new-${index}`}>
+                <div className="hackathon-feedback-question-top">
+                  <strong>Question {index + 1}</strong>
+                  <div className="hackathon-feedback-question-actions">
+                    <button type="button" className="portal-secondary-button" disabled={index === 0} onClick={() => setFeedbackForm({
+                      ...form,
+                      questions: form.questions.map((item, itemIndex, list) => {
+                        if (itemIndex === index - 1) return list[index]
+                        if (itemIndex === index) return list[index - 1]
+                        return item
+                      }),
+                    })}>Move up</button>
+                    <button type="button" className="portal-secondary-button" disabled={index === form.questions.length - 1} onClick={() => setFeedbackForm({
+                      ...form,
+                      questions: form.questions.map((item, itemIndex, list) => {
+                        if (itemIndex === index + 1) return list[index]
+                        if (itemIndex === index) return list[index + 1]
+                        return item
+                      }),
+                    })}>Move down</button>
+                    <button type="button" className="portal-secondary-button" onClick={() => setFeedbackForm({
+                      ...form,
+                      questions: form.questions.filter((_, itemIndex) => itemIndex !== index),
+                    })}>Remove</button>
+                  </div>
+                </div>
+                <label className="hackathon-feedback-field">Question
+                  <input value={question.text} maxLength={500} onChange={(event) => setFeedbackForm({
+                    ...form,
+                    questions: form.questions.map((item, itemIndex) => itemIndex === index ? { ...item, text: event.target.value } : item),
+                  })} />
+                </label>
+                <div className="hackathon-feedback-question-config">
+                  <label className="hackathon-feedback-field">Answer type
+                    <select value={question.answer_type} onChange={(event) => setFeedbackForm({
+                      ...form,
+                      questions: form.questions.map((item, itemIndex) => itemIndex === index ? { ...item, answer_type: event.target.value, options: [] } : item),
+                    })}>
+                      {feedbackQuestionTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </label>
+                  {choiceTypes.includes(question.answer_type) && <label className="hackathon-feedback-field">Options (one per line)
+                    <textarea rows="3" value={feedbackOptions(question).join('\n')} onChange={(event) => setFeedbackForm({
+                      ...form,
+                      questions: form.questions.map((item, itemIndex) => itemIndex === index ? {
+                        ...item,
+                        options: event.target.value.split('\n').map((option) => option.trim()).filter(Boolean),
+                      } : item),
+                    })} />
+                  </label>}
+                  <label className="hackathon-feedback-required"><input type="checkbox" checked={Boolean(question.is_required)} onChange={(event) => setFeedbackForm({
+                    ...form,
+                    questions: form.questions.map((item, itemIndex) => itemIndex === index ? { ...item, is_required: event.target.checked } : item),
+                  })} /> Required question</label>
+                </div>
+              </article>)}
+            </div>
+            <button type="button" className="portal-secondary-button" disabled={form.questions.length >= 50} onClick={() => setFeedbackForm({
+              ...form,
+              questions: [...form.questions, {
+                text: '',
+                answer_type: 'short_answer',
+                options: [],
+                is_required: false,
+              }],
+            })}><Plus size={15} /> Add question</button>
+          </section>
+          <section className="hackathon-feedback-responses">
+            <div className="hackathon-workspace-heading"><div><span className="portal-kicker">STUDENT RESPONSES</span><h4>Responses and status</h4></div></div>
+            <div className="hackathon-feedback-filters">
+              <input type="search" value={feedbackSearch} onChange={(event) => setFeedbackSearch(event.target.value)} placeholder="Search name or roll number" aria-label="Search feedback responses" />
+              <select value={feedbackResponseStatus} onChange={(event) => setFeedbackResponseStatus(event.target.value)} aria-label="Filter response status">
+                <option value="all">All students</option><option value="submitted">Submitted</option><option value="pending">Pending</option>
+              </select>
+              <select value={feedbackTeamFilter} onChange={(event) => setFeedbackTeamFilter(event.target.value)} aria-label="Filter feedback by team">
+                <option value="">All teams</option>{feedbackStats?.teams?.map((team) => <option key={team} value={team}>{team}</option>)}
+              </select>
+              <select value={feedbackOrdering} onChange={(event) => setFeedbackOrdering(event.target.value)} aria-label="Sort feedback responses">
+                <option value="-submitted_at">Newest submissions</option><option value="submitted_at">Oldest submissions</option>
+              </select>
+            </div>
+            {feedbackStats?.results?.length ? <div className="hackathon-feedback-table-wrap"><table className="hackathon-feedback-table">
+              <thead><tr><th>Student</th><th>Roll number</th><th>Team</th><th>Status</th><th>Submitted</th><th>Response</th></tr></thead>
+              <tbody>{feedbackStats.results.map((row) => <tr key={row.student_id}>
+                <td>{row.student_name}</td><td>{row.roll_number}</td><td>{row.team_name || 'Individual'}</td>
+                <td><span className={`hackathon-feedback-status ${row.status}`}>{row.status}</span></td>
+                <td>{row.submitted_at ? dateLabel(row.submitted_at) : '—'}</td>
+                <td><button type="button" className="portal-secondary-button" disabled={!row.response_id} onClick={async () => {
+                  try {
+                    setFeedbackDetail(await portalApi(`/api/hackathons/${selected.id}/feedback/responses/${row.response_id}/`))
+                  } catch (detailError) {
+                    setError(detailError.message || 'Unable to open this response.')
+                  }
+                }}>View feedback</button></td>
+              </tr>)}</tbody>
+            </table></div> : <div className="portal-empty"><strong>No matching feedback records</strong><p>Confirmed hackathon registrations appear here, including students who have not submitted yet.</p></div>}
+          </section>
+          {feedbackDetail && <div className="hackathon-team-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFeedbackDetail(null) }}>
+            <section className="hackathon-team-modal hackathon-feedback-response-modal" role="dialog" aria-modal="true" aria-label="Student feedback response">
+              <button type="button" className="hackathon-team-modal-close" onClick={() => setFeedbackDetail(null)} aria-label="Close feedback response">×</button>
+              <span className="portal-kicker">STUDENT FEEDBACK</span><h2>{feedbackDetail.student_name}</h2>
+              <p>{feedbackDetail.roll_number} · {feedbackDetail.team_name || 'Individual participant'} · {dateLabel(feedbackDetail.submitted_at)}</p>
+              <div className="hackathon-feedback-answer-list">{feedbackDetail.answers.map((answer, index) => <article key={`${answer.question_text}-${index}`}>
+                <strong>{answer.question_text}</strong><p>{formatAnswer(answer.value)}</p>
+              </article>)}</div>
+            </section>
+          </div>}
+        </>}
+      </div>
+    }
+
+    if (feedbackLoading) return <div className="portal-loading-inline">Loading this hackathon’s feedback form...</div>
+    if (feedbackResponse?.status === 'not_registered') {
+      return <div className="portal-empty"><strong>Feedback is for registered participants</strong><p>Complete a confirmed registration for {selected.title} to submit feedback.</p></div>
+    }
+    if (!feedbackResponse?.available) {
+      return <div className="portal-empty"><strong>{feedbackResponse?.status === 'closed' ? 'Feedback is closed' : 'Feedback is not available yet'}</strong><p>The lead has not opened a feedback form for {selected.title}.</p></div>
+    }
+    if (feedbackResponse.submitted) {
+      return <div className="hackathon-feedback-thank-you"><Check size={26} /><h3>Thank you for your feedback</h3><p>Your response was submitted on {dateLabel(feedbackResponse.submitted_at)}. Each participant can submit once.</p></div>
+    }
+    const questions = feedbackForm?.questions || []
+    const setAnswer = (questionId, value) => setFeedbackDraft((current) => ({ ...current, [questionId]: value }))
+    const renderAnswerField = (question) => {
+      const value = feedbackDraft[question.id]
+      if (question.answer_type === 'short_answer') return <input type="text" maxLength={500} required={question.is_required} value={value || ''} onChange={(event) => setAnswer(question.id, event.target.value)} />
+      if (question.answer_type === 'long_answer') return <textarea rows="4" maxLength={5000} required={question.is_required} value={value || ''} onChange={(event) => setAnswer(question.id, event.target.value)} />
+      if (question.answer_type === 'single_choice') return <div className="hackathon-feedback-options">{feedbackOptions(question).map((option) => <label key={option}><input type="radio" name={`feedback-${question.id}`} required={question.is_required} checked={value === option} onChange={() => setAnswer(question.id, option)} />{option}</label>)}</div>
+      if (question.answer_type === 'multiple_choice') return <div className="hackathon-feedback-options">{feedbackOptions(question).map((option) => {
+        const selectedOptions = Array.isArray(value) ? value : []
+        return <label key={option}><input type="checkbox" checked={selectedOptions.includes(option)} onChange={(event) => setAnswer(question.id, event.target.checked ? [...selectedOptions, option] : selectedOptions.filter((item) => item !== option))} />{option}</label>
+      })}</div>
+      if (question.answer_type === 'rating') return <div className="hackathon-feedback-options hackathon-feedback-rating">{[1, 2, 3, 4, 5].map((rating) => <label key={rating}><input type="radio" name={`feedback-${question.id}`} required={question.is_required} checked={value === rating} onChange={() => setAnswer(question.id, rating)} />{rating}</label>)}</div>
+      if (question.answer_type === 'yes_no') return <div className="hackathon-feedback-options">{[['yes', true], ['no', false]].map(([label, choice]) => <label key={label}><input type="radio" name={`feedback-${question.id}`} required={question.is_required} checked={value === choice} onChange={() => setAnswer(question.id, choice)} />{label === 'yes' ? 'Yes' : 'No'}</label>)}</div>
+      return <div className="hackathon-feedback-options hackathon-feedback-emojis">{['😡', '😕', '😐', '😊', '🤩'].map((emoji) => <label key={emoji}><input type="radio" name={`feedback-${question.id}`} required={question.is_required} checked={value === emoji} onChange={() => setAnswer(question.id, emoji)} /><span>{emoji}</span></label>)}</div>
+    }
+    return <div className="hackathon-workspace-panel">
+      <div className="hackathon-workspace-heading"><div><span className="portal-kicker">HACKATHON FEEDBACK</span><h3>{feedbackForm?.title || selected.title}</h3></div>
+        <select className="hackathon-filter" value={selectedId || ''} onChange={(event) => setSelectedId(event.target.value)} aria-label="Select registered hackathon">
+          {hackathons.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select>
+      </div>
+      <form className="hackathon-student-feedback-form" onSubmit={(event) => {
+        event.preventDefault()
+        feedbackAction(() => portalApi(`/api/hackathons/${selected.id}/feedback/respond/`, {
+          method: 'POST',
+          body: JSON.stringify({
+            answers: questions.map((question) => ({
+              question_id: question.id,
+              value: feedbackDraft[question.id] ?? (question.answer_type === 'multiple_choice' ? [] : null),
+            })),
+          }),
+        }), 'Your feedback has been submitted.')
+      }}>
+        <p>{feedbackForm?.welcome_message}</p>
+        {questions.map((question, index) => <fieldset className="hackathon-student-feedback-question" key={question.id}>
+          <legend>{index + 1}. {question.text}{question.is_required && <span aria-label="required"> *</span>}</legend>
+          {renderAnswerField(question)}
+        </fieldset>)}
+        <button type="submit" className="portal-primary-button" disabled={busy}>Submit feedback</button>
+        <small>You can submit one response for this hackathon.</small>
+      </form>
+    </div>
+  }
+
   const renderNotifications = () => (
     <div className="hackathon-workspace-panel"><div className="hackathon-workspace-heading"><div><span className="portal-kicker">UPDATES</span><h3>Hackathon notifications</h3></div></div>
       {notifications.length ? <div className="hackathon-notification-list">{notifications.map((notification) => <article className={notification.is_read ? 'read' : ''} key={notification.id}><Bell size={17} /><div><strong>{notification.title}</strong><p>{notification.message}</p><small>{dateLabel(notification.created_at)}</small></div>{!notification.is_read && <button className="portal-secondary-button" onClick={() => act(() => portalApi(`/api/hackathon-notifications/${notification.id}/read/`, { method: 'POST', body: JSON.stringify({}) }), 'Notification marked as read.')}>Mark read</button>}</article>)}</div> : <div className="portal-empty"><strong>You’re all caught up</strong><p>Registration, review, results, and certificate updates will show here.</p></div>}
@@ -885,6 +1235,7 @@ export default function HackathonWorkspace({
       {tab === 'leaderboard' && renderLeaderboard()}
       {tab === 'payments' && renderPayments()}
       {tab === 'certificates' && renderCertificates()}
+      {tab === 'feedback' && renderFeedback()}
       {tab === 'notifications' && renderNotifications()}
       {teamDetail && (
         <div className="hackathon-team-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setTeamDetail(null) }}>

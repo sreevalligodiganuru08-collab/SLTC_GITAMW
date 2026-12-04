@@ -19,6 +19,8 @@ from .models import (
     Enrollment,
     Hackathon,
     HackathonDomain,
+    HackathonFeedbackForm,
+    HackathonFeedbackQuestion,
     HackathonRegistration,
     HackathonSubmission,
     HackathonNotification,
@@ -812,6 +814,105 @@ class HackathonRegistrationSerializer(serializers.ModelSerializer):
             "id", "user", "hackathon", "team_name", "team", "selected_domains",
             "payment_status", "registered_at", "submissions",
         ]
+
+
+class HackathonFeedbackQuestionSerializer(serializers.ModelSerializer):
+    options = serializers.JSONField()
+
+    class Meta:
+        model = HackathonFeedbackQuestion
+        fields = ["id", "text", "answer_type", "options", "is_required", "order"]
+
+
+class HackathonFeedbackFormSerializer(serializers.ModelSerializer):
+    questions = serializers.SerializerMethodField()
+
+    class Meta:
+        model = HackathonFeedbackForm
+        fields = [
+            "id", "hackathon", "title", "welcome_message", "status",
+            "published_at", "closed_at", "updated_at", "questions",
+        ]
+
+    def get_questions(self, instance):
+        questions = instance.questions.filter(is_active=True)
+        return HackathonFeedbackQuestionSerializer(questions, many=True).data
+
+
+class HackathonFeedbackQuestionInputSerializer(serializers.Serializer):
+    id = serializers.IntegerField(min_value=1, required=False)
+    text = serializers.CharField(max_length=500, trim_whitespace=True)
+    answer_type = serializers.ChoiceField(
+        choices=HackathonFeedbackQuestion.AnswerType.choices
+    )
+    options = serializers.ListField(
+        child=serializers.CharField(max_length=120, trim_whitespace=True),
+        required=False,
+        default=list,
+        max_length=20,
+    )
+    is_required = serializers.BooleanField(default=True)
+    order = serializers.IntegerField(min_value=0, required=False)
+
+    def validate_text(self, value):
+        if not value:
+            raise serializers.ValidationError("Question text cannot be blank.")
+        return value
+
+    def validate(self, attrs):
+        answer_type = attrs["answer_type"]
+        options = [option.strip() for option in attrs["options"]]
+        if answer_type in {
+            HackathonFeedbackQuestion.AnswerType.SINGLE_CHOICE,
+            HackathonFeedbackQuestion.AnswerType.MULTIPLE_CHOICE,
+        }:
+            normalized = [option.casefold() for option in options]
+            if len(options) < 2:
+                raise serializers.ValidationError(
+                    {"options": "Add at least two answer options."}
+                )
+            if any(not option for option in options) or len(set(normalized)) != len(options):
+                raise serializers.ValidationError(
+                    {"options": "Options must be non-empty and unique."}
+                )
+        elif options:
+            raise serializers.ValidationError(
+                {"options": "Options are only used for choice questions."}
+            )
+        attrs["options"] = options
+        return attrs
+
+
+class HackathonFeedbackFormUpdateSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=180, required=False, trim_whitespace=True)
+    welcome_message = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, trim_whitespace=True
+    )
+    questions = HackathonFeedbackQuestionInputSerializer(many=True, max_length=50)
+
+    def validate_title(self, value):
+        if not value:
+            raise serializers.ValidationError("Enter a feedback form title.")
+        return value
+
+    def validate(self, attrs):
+        question_ids = [
+            question["id"] for question in attrs["questions"] if "id" in question
+        ]
+        if len(question_ids) != len(set(question_ids)):
+            raise serializers.ValidationError(
+                {"questions": "A question can only appear once in the form."}
+            )
+        return attrs
+
+
+class HackathonFeedbackAnswerInputSerializer(serializers.Serializer):
+    question_id = serializers.IntegerField(min_value=1)
+    value = serializers.JSONField(required=False, allow_null=True, default=None)
+
+
+class HackathonFeedbackSubmissionSerializer(serializers.Serializer):
+    answers = HackathonFeedbackAnswerInputSerializer(many=True, max_length=50)
 
 
 class MentoringSessionSerializer(ManagedFieldsMixin, serializers.ModelSerializer):
