@@ -304,6 +304,105 @@ class HackathonRegistration(models.Model):
         ordering = ["-registered_at"]
 
 
+class HackathonFeedbackForm(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+        CLOSED = "closed", "Closed"
+
+    hackathon = models.OneToOneField(
+        Hackathon, on_delete=models.CASCADE, related_name="feedback_form"
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hackathon_feedback_forms_created",
+    )
+    title = models.CharField(max_length=180, default="Hackathon Feedback")
+    welcome_message = models.CharField(
+        max_length=500, default="Thank you for participating! Share your feedback to help us improve."
+    )
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.DRAFT, db_index=True
+    )
+    published_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+
+class HackathonFeedbackQuestion(models.Model):
+    class AnswerType(models.TextChoices):
+        SHORT_ANSWER = "short_answer", "Short Answer"
+        LONG_ANSWER = "long_answer", "Long Answer"
+        SINGLE_CHOICE = "single_choice", "Single Choice"
+        MULTIPLE_CHOICE = "multiple_choice", "Multiple Choice"
+        RATING = "rating", "Rating"
+        YES_NO = "yes_no", "Yes/No"
+        EMOJI_RATING = "emoji_rating", "Emoji Rating"
+
+    form = models.ForeignKey(
+        HackathonFeedbackForm, on_delete=models.CASCADE, related_name="questions"
+    )
+    text = models.CharField(max_length=500)
+    answer_type = models.CharField(max_length=20, choices=AnswerType.choices)
+    options = JSONTextField(default=list, blank=True)
+    is_required = models.BooleanField(default=True)
+    order = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+        indexes = [
+            models.Index(fields=["form", "is_active", "order"], name="feedback_question_order_idx"),
+        ]
+
+
+class HackathonFeedbackResponse(models.Model):
+    form = models.ForeignKey(
+        HackathonFeedbackForm, on_delete=models.CASCADE, related_name="responses"
+    )
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="hackathon_feedback_responses",
+    )
+    submitted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-submitted_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["form", "student"], name="unique_hackathon_feedback_response"
+            ),
+        ]
+
+
+class HackathonFeedbackAnswer(models.Model):
+    response = models.ForeignKey(
+        HackathonFeedbackResponse, on_delete=models.CASCADE, related_name="answers"
+    )
+    question = models.ForeignKey(
+        HackathonFeedbackQuestion, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="answers",
+    )
+    question_text_snapshot = models.CharField(max_length=500)
+    answer_type_snapshot = models.CharField(max_length=20)
+    options_snapshot = JSONTextField(default=list, blank=True)
+    value = JSONTextField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["question__order", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["response", "question"], name="unique_feedback_answer_question"
+            ),
+        ]
+
+
 class TeamPayment(models.Model):
     """One durable payment/order record per team; retries reuse its payable order."""
 
