@@ -105,6 +105,38 @@ class PortalAuthTests(TestCase):
             self.register_student(username="unused", email="MEMBER@example.com").status_code, 400
         )
 
+    def test_lead_can_update_profile_email_and_position_without_changing_access_role(self):
+        lead, client = self.portal_user("profilelead", User.Role.LEAD)
+
+        response = client.patch(
+            "/api/profile/",
+            {
+                "email": "updated-lead@example.com",
+                "position": "Technical Lead",
+                "role": User.Role.STUDENT,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        lead.refresh_from_db()
+        self.assertEqual(lead.email, "updated-lead@example.com")
+        self.assertEqual(lead.position, "Technical Lead")
+        self.assertEqual(lead.role, User.Role.LEAD)
+
+    def test_student_cannot_update_lead_position(self):
+        student, client = self.portal_user("profilestudent", User.Role.STUDENT)
+
+        response = client.patch(
+            "/api/profile/",
+            {"position": "Community Lead"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        student.refresh_from_db()
+        self.assertEqual(student.position, "")
+
     def test_login_requires_matching_role_password_and_csrf(self):
         self.register_student()
         no_csrf_client = APIClient(enforce_csrf_checks=True)

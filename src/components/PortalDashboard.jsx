@@ -53,6 +53,7 @@ const leadNavigation = [
   { id: 'students', label: 'Students', icon: UsersRound },
   { id: 'announcements', label: 'Announcements', icon: Megaphone },
   { id: 'analytics', label: 'Analytics', icon: Target },
+  { id: 'profile', label: 'My Profile', icon: Settings2 },
 ]
 
 const emptyData = {
@@ -1076,21 +1077,28 @@ export default function PortalDashboard() {
       full_name: user.full_name,
       username: user.username,
       email: user.email,
+      position: user.position || '',
     }
     const update = (key, value) => setProfileDraft((current) => ({
-      ...(current || { full_name: user.full_name, username: user.username, email: user.email }),
+      ...(current || {
+        full_name: user.full_name,
+        username: user.username,
+        email: user.email,
+        position: user.position || '',
+      }),
       [key]: value,
     }))
     return (
       <form className="portal-profile-form" onSubmit={(event) => { event.preventDefault(); saveProfile() }}>
         <div className="portal-profile-heading">
           <span className="portal-avatar portal-avatar-large">{user.full_name.slice(0, 1)}</span>
-          <div><span className="portal-kicker">COMMUNITY {user.role.toUpperCase()}</span><h3>{user.full_name}</h3><p>Update your account details. Your portal role is managed by SLTC.</p></div>
+          <div><span className="portal-kicker">{isLead ? 'LEAD PROFILE' : 'STUDENT PROFILE'}</span><h3>{user.full_name}</h3><p>{isLead ? 'Update your contact details and team role. Portal access remains managed by SLTC.' : 'Update your account details. Your portal access role is managed by SLTC.'}</p></div>
         </div>
         <label>Full name<input required maxLength={160} value={draft.full_name} onChange={(event) => update('full_name', event.target.value)} /></label>
         <label>Username<input required minLength={3} maxLength={30} pattern="[A-Za-z0-9._\-]+" value={draft.username} onChange={(event) => update('username', event.target.value)} /></label>
         <label>Email address<input required type="email" value={draft.email} onChange={(event) => update('email', event.target.value)} /></label>
-        <label>Community role<input value={user.role === 'lead' ? 'Lead' : 'Student'} disabled /></label>
+        {isLead && <label>Team role / designation<input maxLength={80} value={draft.position} placeholder="e.g. Technical Lead" onChange={(event) => update('position', event.target.value)} /></label>}
+        <label>Portal access role<input value={user.role === 'lead' ? 'Lead' : 'Student'} disabled /></label>
         <button className="portal-primary-button" type="submit" disabled={busy}>Save profile</button>
       </form>
     )
@@ -1276,7 +1284,7 @@ export default function PortalDashboard() {
             </div>
             <div className="portal-user-chip">
               <span className="portal-avatar">{user.full_name.slice(0, 1)}</span>
-              <span><strong>{user.full_name}</strong><small>{isLead ? 'Community Lead' : 'Student'}</small></span>
+              <span><strong>{user.full_name}</strong><small>{isLead ? user.position || 'Community Lead' : 'Student'}</small></span>
             </div>
             <button className="portal-icon-button portal-header-signout" onClick={logoutUser} disabled={busy} aria-label="Sign out"><DoorOpen size={17} /></button>
           </div>
