@@ -2,6 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
 import { yearLabel } from './courseUtils.jsx'
+import {
+  CurriculumImportPreview,
+  CurriculumPdfPicker,
+  addDays,
+  choicesFor,
+  importCurriculum,
+  importMessage,
+} from './CurriculumPdfImport.jsx'
 import '../../courses.css'
 
 const BANNER_TYPES = ['image/png', 'image/jpeg', 'image/webp']
@@ -48,6 +56,10 @@ export default function CourseEditor({ item, user, onCancel, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState('')
   const [dirty, setDirty] = useState(false)
+  // Suggestions read from an uploaded curriculum PDF, and which of them to add on save.
+  const [pdf, setPdf] = useState(null)
+  const [pdfChoices, setPdfChoices] = useState(null)
+  const [autoEndsOn, setAutoEndsOn] = useState('')
   const bannerPreview = useMemo(() => (banner ? URL.createObjectURL(banner) : ''), [banner])
 
   useEffect(() => () => { if (bannerPreview) URL.revokeObjectURL(bannerPreview) }, [bannerPreview])
@@ -71,6 +83,44 @@ export default function CourseEditor({ item, user, onCancel, onSaved }) {
 
   const update = (key, value) => { setDirty(true); setValues((current) => ({ ...current, [key]: value })) }
   const cancel = () => { if (!dirty || window.confirm('Discard your unsaved course changes?')) onCancel() }
+
+  const durationWeeks = pdf?.result.course.duration_weeks || 0
+  const suggestedEnd = (startsOn) => (startsOn && durationWeeks ? addDays(startsOn, durationWeeks * 7 - 1) : '')
+
+  const changeStart = (startsOn) => {
+    // Keep a PDF-suggested end date in step with the start date until the Lead edits it.
+    const keepAuto = durationWeeks && (!values.ends_on || values.ends_on === autoEndsOn)
+    const nextEnd = keepAuto ? suggestedEnd(startsOn) : values.ends_on
+    setDirty(true)
+    setValues((current) => ({ ...current, starts_on: startsOn, ends_on: nextEnd }))
+    if (keepAuto) setAutoEndsOn(nextEnd)
+  }
+
+  const applyPdf = (result, file) => {
+    const found = result.course
+    const typed = [values.title, values.short_description, values.description].some((value) => value.trim())
+    const replace = !typed || window.confirm(item
+      ? 'Replace this course’s name and descriptions with the ones from the PDF?'
+      : 'Replace the course name and descriptions you typed with the ones from the PDF?')
+    const weeks = found.duration_weeks || 0
+    const end = weeks && values.starts_on && !values.ends_on ? addDays(values.starts_on, weeks * 7 - 1) : ''
+    setValues((current) => ({
+      ...current,
+      ...(replace ? {
+        title: found.title || current.title,
+        short_description: found.short_description || current.short_description,
+        description: found.description || current.description,
+      } : {}),
+      ...(end ? { ends_on: end } : {}),
+    }))
+    if (end) setAutoEndsOn(end)
+    setPdf({ result, file, detailsApplied: replace })
+    setPdfChoices(choicesFor(result, item?.stats))
+    setFormError('')
+    setDirty(true)
+  }
+
+  const discardPdf = () => { setPdf(null); setPdfChoices(null) }
 
   const chooseBanner = (event) => {
     const file = event.target.files?.[0] || null
@@ -118,8 +168,17 @@ export default function CourseEditor({ item, user, onCancel, onSaved }) {
       } else if (removeBanner && item?.banner_download) {
         saved = await portalApi(`/api/courses/${saved.id}/banner/`, { method: 'DELETE' })
       }
+      let message = item ? 'Course updated.' : 'Course created. Add its curriculum, timetable, tests, and tasks next.'
+      if (pdf && pdfChoices && (pdfChoices.modules || pdfChoices.tasks || pdfChoices.attach)) {
+        try {
+          const outcome = await importCurriculum(saved.id, pdf.result, pdf.file, pdfChoices)
+          message = `${item ? 'Course updated.' : 'Course created.'} ${importMessage(outcome, pdfChoices)}`.trim()
+        } catch (importError) {
+          message = `${item ? 'Course updated' : 'Course created'}, but the curriculum from the PDF was not added: ${importError.message} Use “Import from PDF” in the Curriculum tab to try again.`
+        }
+      }
       setDirty(false)
-      onSaved(saved, item ? 'Course updated.' : 'Course created. Add its curriculum, timetable, tests, and tasks next.')
+      onSaved(saved, message)
     } catch (saveError) {
       if (saved && !item) {
         setDirty(false)
@@ -146,6 +205,21 @@ export default function CourseEditor({ item, user, onCancel, onSaved }) {
       </div>
 
       <div className="portal-editor-grid">
+        <div className="course-pdf-autofill portal-editor-wide">
+          <CurriculumPdfPicker onRead={applyPdf} disabled={busy} />
+          {pdf && pdfChoices && (
+            <CurriculumImportPreview
+              result={pdf.result}
+              file={pdf.file}
+              choices={pdfChoices}
+              onChange={setPdfChoices}
+              startsOn={values.starts_on}
+              onDiscard={discardPdf}
+              detailsApplied={pdf.detailsApplied}
+              existing={item?.stats}
+            />
+          )}
+        </div>
         <label className="portal-editor-wide">Course name
           <input required maxLength={180} value={values.title} onChange={(event) => update('title', event.target.value)} placeholder="e.g. Full Stack Web Development" />
         </label>
@@ -153,7 +227,7 @@ export default function CourseEditor({ item, user, onCancel, onSaved }) {
           <input maxLength={240} value={values.short_description} onChange={(event) => update('short_description', event.target.value)} placeholder="One sentence students will see first." />
         </label>
         <label className="portal-editor-wide">Course description
-          <textarea required rows={4} value={values.description} onChange={(event) => update('description', event.target.value)} placeholder="What students will learn, outcomes, and prerequisites." />
+          <textarea required rows={Math.min(14, Math.max(4, values.description.split('\n').length + 1))} value={values.description} onChange={(event) => update('description', event.target.value)} placeholder="What students will learn, outcomes, and prerequisites." />
         </label>
         <label>Course instructor
           <select value={values.instructor} onChange={(event) => update('instructor', event.target.value)}>
@@ -162,8 +236,8 @@ export default function CourseEditor({ item, user, onCancel, onSaved }) {
           </select>
         </label>
         <div className="course-editor-dates">
-          <label>Starts on<input type="date" value={values.starts_on} onChange={(event) => update('starts_on', event.target.value)} /></label>
-          <label>Ends on<input type="date" min={values.starts_on || undefined} value={values.ends_on} onChange={(event) => update('ends_on', event.target.value)} /></label>
+          <label>Starts on<input type="date" value={values.starts_on} onChange={(event) => changeStart(event.target.value)} /></label>
+          <label>Ends on{durationWeeks > 0 && <span className="course-field-hint">{durationWeeks} weeks from the PDF</span>}<input type="date" min={values.starts_on || undefined} value={values.ends_on} onChange={(event) => update('ends_on', event.target.value)} /></label>
         </div>
 
         <ChoiceChips

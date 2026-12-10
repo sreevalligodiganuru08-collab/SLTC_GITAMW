@@ -9,6 +9,8 @@ from .course_views import (
     CourseChatMessageView,
     CourseChatReactionView,
     CourseChatView,
+    CourseCurriculumExtractView,
+    CourseCurriculumImportView,
     CourseDetailView,
     CourseEnrollView,
     CourseFeedbackView,
@@ -56,6 +58,8 @@ urlpatterns = [
     path("enrollments/", EnrollmentListView.as_view(), name="enrollments"),
     path("enrollments/<int:pk>/", EnrollmentDetailView.as_view(), name="enrollment-detail"),
     # Curriculum and materials
+    path("courses/curriculum/extract/", CourseCurriculumExtractView.as_view(), name="course-curriculum-extract"),
+    path("courses/<int:pk>/curriculum/import/", CourseCurriculumImportView.as_view(), name="course-curriculum-import"),
     path("courses/<int:pk>/modules/", CourseModuleListView.as_view(), name="course-modules"),
     path("courses/<int:pk>/modules/reorder/", CourseModuleReorderView.as_view(), name="course-modules-reorder"),
     path("course-modules/<int:pk>/", CourseModuleDetailView.as_view(), name="course-module-detail"),

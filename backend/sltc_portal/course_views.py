@@ -10,7 +10,7 @@ Access rules (enforced here, never only in the UI):
 
 import os
 import secrets
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Max, Q
@@ -51,6 +51,7 @@ from .course_serializers import (
     CourseWorkspaceSerializer,
     learner_payload,
 )
+from .curriculum_import import CurriculumReadError, extract_curriculum
 from .models import Certificate, CertificateAudit, Course, Enrollment, User
 from .permissions import IsLead
 from .serializers import EnrollmentSerializer, EnrollmentUpdateSerializer
@@ -83,6 +84,9 @@ IMAGE_LIMIT = 10 * MB
 VIDEO_LIMIT = 50 * MB
 MATERIAL_LIMIT = 25 * MB
 BANNER_LIMIT = 5 * MB
+CURRICULUM_TYPES = {".pdf": "application/pdf"}
+CURRICULUM_LIMIT = 15 * MB
+CURRICULUM_IMPORT_LIMIT = 60
 
 
 # --------------------------------------------------------------------------- helpers
@@ -592,6 +596,109 @@ class CourseMaterialDownloadView(APIView):
         return private_file_response(
             material.file, material.original_name, MATERIAL_TYPES.get(extension, "application/octet-stream")
         )
+
+
+# --------------------------------------------------------------------------- curriculum PDF auto-fill
+
+
+def first_error(errors):
+    """The first readable message from a serializer's nested ``errors``."""
+    if isinstance(errors, dict):
+        for value in errors.values():
+            return first_error(value)
+    if isinstance(errors, (list, tuple)) and errors:
+        return first_error(errors[0])
+    return str(errors)
+
+
+def imported_task_due_at(course, sequence):
+    """End of week ``sequence`` (23:59 local time), counted from the course start date or today."""
+    start = course.starts_on or timezone.localdate()
+    day = start + timedelta(days=7 * min(max(sequence, 1), 52) - 1)
+    return timezone.make_aware(datetime.combine(day, time(23, 59)))
+
+
+class CourseCurriculumExtractView(APIView):
+    """Read a curriculum PDF and suggest course details, modules and tasks. Nothing is stored."""
+
+    def post(self, request):
+        require_lead(request.user)
+        uploaded = request.FILES.get("file")
+        if not uploaded:
+            raise ValidationError({"file": "Choose the curriculum PDF to read."})
+        validate_upload(uploaded, CURRICULUM_TYPES, CURRICULUM_LIMIT)
+        uploaded.seek(0)
+        try:
+            suggestions = extract_curriculum(uploaded.read(), os.path.basename(uploaded.name or ""))
+        except CurriculumReadError as error:
+            raise ValidationError({"file": str(error)})
+        return Response(suggestions)
+
+
+class CourseCurriculumImportView(APIView):
+    """Create the modules and draft weekly tasks a Lead accepted from a curriculum PDF.
+
+    Modules are appended after the course's existing modules. Tasks are saved as drafts,
+    due at the end of their week, so the Lead checks the dates before publishing them.
+    """
+
+    def post(self, request, pk):
+        require_lead(request.user)
+        course = get_object_or_404(Course, pk=pk)
+        modules = request.data.get("modules") or []
+        tasks = request.data.get("tasks") or []
+        if not isinstance(modules, list) or not isinstance(tasks, list):
+            raise ValidationError({"detail": "Send the modules and tasks to import as lists."})
+        if not modules and not tasks:
+            raise ValidationError({"detail": "Choose at least one module or task to import."})
+        if len(modules) > CURRICULUM_IMPORT_LIMIT or len(tasks) > CURRICULUM_IMPORT_LIMIT:
+            raise ValidationError({"detail": "Import up to {} modules and {} tasks at a time.".format(
+                CURRICULUM_IMPORT_LIMIT, CURRICULUM_IMPORT_LIMIT)})
+
+        module_serializers = []
+        for index, item in enumerate(modules, start=1):
+            if not isinstance(item, dict):
+                raise ValidationError({"modules": "Module {} is not valid.".format(index)})
+            serializer = CourseModuleSerializer(data={
+                "title": item.get("title") or "",
+                "summary": item.get("summary") or "",
+                "topics": item.get("topics") or [],
+            })
+            if not serializer.is_valid():
+                raise ValidationError({"modules": "Module {}: {}".format(index, first_error(serializer.errors))})
+            module_serializers.append(serializer)
+
+        task_serializers = []
+        for index, item in enumerate(tasks, start=1):
+            if not isinstance(item, dict):
+                raise ValidationError({"tasks": "Task {} is not valid.".format(index)})
+            try:
+                sequence = int(item.get("number") or item.get("week_number") or index)
+            except (TypeError, ValueError):
+                sequence = index
+            serializer = CourseTaskSerializer(data={
+                "title": item.get("title") or "",
+                "instructions": item.get("instructions") or "",
+                "week_number": item.get("week_number"),
+                "due_at": imported_task_due_at(course, sequence),
+                "is_published": False,
+            })
+            if not serializer.is_valid():
+                raise ValidationError({"tasks": "Task {}: {}".format(index, first_error(serializer.errors))})
+            task_serializers.append(serializer)
+
+        with transaction.atomic():
+            position = course.modules.aggregate(top=Max("position"))["top"] or 0
+            created_modules = [
+                serializer.save(course=course, position=position + offset)
+                for offset, serializer in enumerate(module_serializers, start=1)
+            ]
+            created_tasks = [serializer.save(course=course, created_by=request.user) for serializer in task_serializers]
+        return Response({
+            "modules_created": len(created_modules),
+            "tasks_created": len(created_tasks),
+            "tasks_counted_from": (course.starts_on or timezone.localdate()).isoformat(),
+        }, status=status.HTTP_201_CREATED)
 
 
 # --------------------------------------------------------------------------- timetable

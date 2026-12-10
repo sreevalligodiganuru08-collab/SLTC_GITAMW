@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, BookOpen, Check, Download, ExternalLink, FileText, Link2, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUp, BookOpen, Check, Download, ExternalLink, FileText, FileUp, Link2, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
 import { EmptyPanel, Linkified, ProgressBar, courseDates, eligibilityLabel, fileSize, jsonBody, useCourseAction, useCourseData } from './courseUtils.jsx'
+import { CurriculumImportPreview, CurriculumPdfPicker, choicesFor, importCurriculum, importMessage } from './CurriculumPdfImport.jsx'
 
 const MATERIAL_EXTENSIONS = ['.pdf', '.ppt', '.pptx', '.doc', '.docx', '.xls', '.xlsx', '.zip', '.csv', '.txt', '.md', '.py', '.ipynb', '.png', '.jpg', '.jpeg', '.webp']
 
@@ -102,6 +103,8 @@ export default function CourseCurriculum({ course, isLead, notify, onCourseChang
   const [busy, run] = useCourseAction(notify)
   const [editingId, setEditingId] = useState(null)
   const [adding, setAdding] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [pdf, setPdf] = useState(null)
 
   const moduleList = modules.data || []
   const materialList = materials.data || []
@@ -133,6 +136,21 @@ export default function CourseCurriculum({ course, isLead, notify, onCourseChang
     if (!window.confirm(`Delete "${material.title}"? Students will no longer see it.`)) return
     const result = await run(() => portalApi(`/api/course-materials/${material.id}/`, { method: 'DELETE' }), 'Material deleted.')
     if (result.ok) { materials.reload({ quiet: true }); onCourseChanged?.() }
+  }
+
+  const existing = { modules: moduleList.length, tasks: course.stats?.tasks || 0 }
+  const closeImport = () => { setImporting(false); setPdf(null) }
+
+  const runImport = async () => {
+    const result = await run(() => importCurriculum(course.id, pdf.result, pdf.file, pdf.choices))
+    if (!result.ok) return
+    const message = importMessage(result.result, pdf.choices)
+    if (result.result.error) notify.error(message)
+    else notify.success(message)
+    closeImport()
+    modules.reload({ quiet: true })
+    materials.reload({ quiet: true })
+    onCourseChanged?.()
   }
 
   if (modules.loading || materials.loading) return <div className="portal-loading-inline">Loading curriculum…</div>
@@ -193,13 +211,40 @@ export default function CourseCurriculum({ course, isLead, notify, onCourseChang
       <section className="course-section">
         <div className="course-section-heading">
           <div><span className="portal-kicker">UPLOAD CURRICULUM</span><h3>Modules</h3><p>Students see modules in this order and can mark each one as done.</p></div>
-          {!adding && <button type="button" className="portal-primary-button" onClick={() => setAdding(true)}><Plus size={16} /> Add module</button>}
+          {!adding && !importing && (
+            <div className="course-row-actions">
+              <button type="button" className="portal-secondary-button" onClick={() => setImporting(true)}><FileUp size={16} /> Import from PDF</button>
+              <button type="button" className="portal-primary-button" onClick={() => setAdding(true)}><Plus size={16} /> Add module</button>
+            </div>
+          )}
         </div>
+        {importing && (
+          <div className="course-inline-form course-pdf-import">
+            <CurriculumPdfPicker disabled={busy} onRead={(result, file) => setPdf({ result, file, choices: choicesFor(result, existing) })} />
+            {pdf && (
+              <CurriculumImportPreview
+                result={pdf.result}
+                file={pdf.file}
+                choices={pdf.choices}
+                onChange={(choices) => setPdf((current) => ({ ...current, choices }))}
+                startsOn={course.starts_on}
+                existing={existing}
+              />
+            )}
+            <p className="course-muted">The course name and description stay as they are. To fill them from a PDF, use Edit Course.</p>
+            <div className="course-inline-actions">
+              <button type="button" className="portal-secondary-button" onClick={closeImport}>Cancel</button>
+              <button type="button" className="portal-primary-button" disabled={busy || !pdf || !(pdf.choices.modules || pdf.choices.tasks || pdf.choices.attach)} onClick={runImport}>
+                {busy ? 'Adding…' : 'Add to course'}
+              </button>
+            </div>
+          </div>
+        )}
         {adding && <ModuleForm busy={busy} submitLabel="Add module" onCancel={() => setAdding(false)} onSubmit={async (payload) => {
           const result = await run(() => portalApi(`/api/courses/${course.id}/modules/`, { method: 'POST', ...jsonBody(payload) }), 'Module added.')
           if (result.ok) { setAdding(false); modules.reload({ quiet: true }); onCourseChanged?.() }
         }} />}
-        {moduleList.length === 0 && !adding ? <EmptyPanel icon={BookOpen} title="No modules yet" detail="Add the first module to outline what students will learn." /> : (
+        {moduleList.length === 0 && !adding ? <EmptyPanel icon={BookOpen} title="No modules yet" detail="Add the first module, or import a curriculum PDF to fill in every week at once." /> : (
           <ol className="course-module-list">
             {moduleList.map((module, index) => (
               <li key={module.id} className="course-module-card">

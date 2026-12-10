@@ -456,11 +456,43 @@
 .course-select-actions { padding: 2px 0; }
 .course-generate-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 16px; border: 1px solid rgba(201, 154, 53, .35); border-radius: 12px; background: #fbf8f0; }
 
+/* ---------------------------------------------------------------- curriculum PDF auto-fill */
+.course-pdf-autofill, .course-pdf-import { display: grid; gap: 12px; min-width: 0; }
+.course-pdf-picker { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 16px; border: 1px dashed rgba(201, 154, 53, .55); border-radius: 12px; background: #fbf8f0; }
+.course-pdf-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; color: #c99a35; background: #102a52; }
+.course-pdf-copy { display: grid; gap: 4px; min-width: 0; }
+.course-pdf-copy strong { color: #102a52; font-size: 16px; }
+.course-pdf-copy > small { color: #56647a; font-size: 14px; line-height: 1.5; }
+.course-pdf-copy .portal-error { margin: 4px 0 0; }
+.course-pdf-status { color: #8a6a22 !important; font-weight: 700; }
+.course-pdf-picker .course-file-button { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.course-pdf-preview { display: grid; gap: 12px; padding: 16px; border: 1px solid rgba(32, 134, 74, .28); border-radius: 12px; background: #fff; animation: course-fade-in .2s ease-out; }
+.course-pdf-preview > header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.course-pdf-preview > header > div { display: grid; gap: 3px; min-width: 0; }
+.course-pdf-preview > header strong { color: #102a52; font-size: 15px; overflow-wrap: anywhere; }
+.course-pdf-preview > header small { color: #56647a; font-size: 14px; line-height: 1.5; }
+.course-pdf-found { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #20864a; background: rgba(32, 134, 74, .1); }
+.course-pdf-warning { margin: 0; padding: 9px 12px; border-left: 3px solid #c99a35; border-radius: 0 9px 9px 0; color: #5d4a1c; background: #fbf8f0; font-size: 14px; line-height: 1.5; }
+.course-pdf-options { display: grid; gap: 10px; }
+.course-pdf-options .course-check { align-items: flex-start !important; }
+.course-pdf-options .course-check input { margin-top: 3px; }
+.course-pdf-options .course-check small { display: block; margin-top: 2px; }
+.course-pdf-details { border-top: 1px solid var(--course-line, rgba(16, 42, 82, .1)); padding-top: 10px; }
+.course-pdf-details summary { width: fit-content; color: #102a52; font-size: 14px; font-weight: 700; cursor: pointer; }
+.course-pdf-units { display: grid; gap: 8px; max-height: 340px; margin: 10px 0 0; padding: 0 4px 0 0; overflow-y: auto; list-style: none; }
+.course-pdf-units li { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 10px; padding: 10px 12px; border: 1px solid rgba(16, 42, 82, .08); border-radius: 10px; background: #fbfcfe; }
+.course-pdf-units li > div { display: grid; gap: 3px; min-width: 0; }
+.course-pdf-units strong { color: #102a52; font-size: 15px; }
+.course-pdf-units small { color: #56647a; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.course-pdf-unit-number { align-self: start; padding: 3px 8px; border-radius: 99px; color: #8a6a22; background: #f7f0de; font-size: 12px; font-weight: 800; text-align: center; white-space: nowrap; }
+.course-pdf-task { display: flex; align-items: flex-start; gap: 5px; color: #465a78 !important; }
+.course-pdf-task svg { flex: 0 0 auto; margin-top: 2px; color: #c99a35; }
+
 /* ---------------------------------------------------------------- motion */
 @keyframes course-fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes course-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(163, 58, 51, .45); } 50% { box-shadow: 0 0 0 7px rgba(163, 58, 51, 0); } }
 @media (prefers-reduced-motion: reduce) {
-  .course-tab-panel, .course-timer.is-critical { animation: none; }
+  .course-tab-panel, .course-timer.is-critical, .course-pdf-preview { animation: none; }
   .course-progress-bar > i, .course-module-card, .course-test-card, .course-task-card, .course-reaction-picker button, .course-stars label { transition: none; }
   .course-chat-list { scroll-behavior: auto; }
 }
@@ -498,6 +530,10 @@
   .course-progress-hero { grid-template-columns: 1fr; }
   .course-search-row { grid-template-columns: 1fr; }
   .course-access-edit { grid-template-columns: 1fr; }
+  .course-pdf-picker { grid-template-columns: auto minmax(0, 1fr); }
+  .course-pdf-picker .course-file-button { grid-column: 1 / -1; justify-content: center; }
+  .course-pdf-units li { grid-template-columns: 1fr; }
+  .course-pdf-unit-number { justify-self: start; }
 }
 @media (max-width: 480px) {
   .course-toolbar { grid-template-columns: 1fr; }
