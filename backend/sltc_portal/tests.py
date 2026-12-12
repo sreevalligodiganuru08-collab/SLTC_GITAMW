@@ -123,6 +123,10 @@ class PortalAuthTests(TestCase):
         self.assertEqual(lead.email, "updated-lead@example.com")
         self.assertEqual(lead.position, "Technical Lead")
         self.assertEqual(lead.role, User.Role.LEAD)
+        current_user = client.get("/api/auth/me/")
+        self.assertEqual(current_user.status_code, 200, current_user.data)
+        self.assertEqual(current_user.data["email"], "updated-lead@example.com")
+        self.assertEqual(current_user.data["position"], "Technical Lead")
 
     def test_student_cannot_update_lead_position(self):
         student, client = self.portal_user("profilestudent", User.Role.STUDENT)

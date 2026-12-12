@@ -38,7 +38,7 @@ from .models import (
 class PublicUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "username", "email", "full_name", "role"]
+        fields = ["id", "username", "email", "full_name", "role", "position"]
 
 
 class RegistrationSerializer(serializers.Serializer):
