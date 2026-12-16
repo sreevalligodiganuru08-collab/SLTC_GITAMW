@@ -3176,3 +3176,49 @@
   .hackathon-feedback-stats strong { font-size: 21px; }
   .hackathon-feedback-builder, .hackathon-student-feedback-form { padding: 14px; }
 }
+
+/* Bootcamp module */
+.bootcamp-module{display:grid;gap:18px}
+.bootcamp-role-flow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.bootcamp-role-flow section{border:1px solid #bfd1e8;border-radius:14px;padding:14px 16px;background:#f5f8fd;color:#183b66}
+.bootcamp-role-flow section.lead{border-color:#eed59a;background:#fffaf0;color:#2f3a46}
+.bootcamp-role-flow .bootcamp-role-kicker{display:block;font-size:10px;font-weight:800;letter-spacing:.14em;margin-bottom:4px}
+.bootcamp-role-flow strong{display:block;font-size:16px}
+.bootcamp-role-flow section>div{display:flex;align-items:center;gap:5px;margin-top:10px;font-size:11px;font-weight:700;color:#667085;flex-wrap:wrap}
+.bootcamp-role-flow section>div svg{color:#91a0b5}
+.bootcamp-subnav{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #e5e7eb;padding-bottom:10px}
+.bootcamp-subnav button{border:0;background:transparent;color:#667085;padding:9px 12px;border-radius:8px;font-weight:700;cursor:pointer}
+.bootcamp-subnav button.active{background:#eef4ff;color:#234b86}
+.bootcamp-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.bootcamp-metrics article{background:#fff;border:1px solid #e7eaf0;border-radius:14px;padding:18px;display:flex;flex-direction:column}
+.bootcamp-metrics strong{font-size:24px;color:#183b66}.bootcamp-metrics span{color:#667085;font-size:13px;margin-top:4px}
+.bootcamp-toolbar{display:flex;gap:10px;align-items:center}
+.bootcamp-toolbar select,.bootcamp-form input,.bootcamp-form textarea,.bootcamp-form select,.bootcamp-feedback-form input,.bootcamp-feedback-form textarea,.bootcamp-feedback-form select,.bootcamp-modal input,.bootcamp-modal textarea{border:1px solid #d9dee8;border-radius:9px;background:#fff;padding:10px 12px;color:#1f2937}
+.bootcamp-toolbar select{min-width:150px}
+.bootcamp-search{display:flex;align-items:center;gap:8px;flex:1;border:1px solid #d9dee8;border-radius:9px;background:#fff;padding:0 10px}.bootcamp-search input{border:0;outline:0;width:100%;padding:10px 0}
+.bootcamp-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.bootcamp-card{overflow:hidden;border:1px solid #e5e7eb;border-radius:16px;background:#fff}
+.bootcamp-card-banner{height:145px;background:linear-gradient(135deg,#183b66,#5a86b6)}.bootcamp-card-banner img{width:100%;height:100%;object-fit:cover}.bootcamp-card-banner div{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;gap:8px;font-size:12px;font-weight:800;letter-spacing:.12em}
+.bootcamp-card-body{padding:16px}.bootcamp-card-body h3{margin:6px 0 8px}.bootcamp-card-body p{color:#667085;font-size:14px;min-height:42px}
+.bootcamp-eyebrow{font-size:10px;letter-spacing:.12em;font-weight:800;color:#6d7f98}
+.bootcamp-meta{display:grid;gap:6px;color:#667085;font-size:12px}.bootcamp-meta span{display:flex;align-items:center;gap:6px}
+.bootcamp-seats{display:flex;align-items:center;gap:6px;margin-top:12px;color:#375d84;font-size:12px;font-weight:700}
+.bootcamp-card-actions,.bootcamp-form-actions,.bootcamp-row-actions{display:flex;gap:8px;margin-top:14px}
+.bootcamp-primary,.bootcamp-secondary{border-radius:8px;padding:9px 12px;font-weight:700;cursor:pointer}.bootcamp-primary{border:1px solid #234b86;background:#234b86;color:#fff}.bootcamp-secondary{border:1px solid #d9dee8;background:#fff;color:#344054}.bootcamp-primary:disabled{opacity:.55;cursor:not-allowed}
+.bootcamp-card-actions>*{flex:1}
+.bootcamp-details{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:18px}.bootcamp-back{border:0;background:transparent;color:#234b86;font-weight:700;padding:0 0 12px;cursor:pointer}
+.bootcamp-details-banner{height:220px;border-radius:12px;overflow:hidden;background:linear-gradient(135deg,#183b66,#769ab9)}.bootcamp-details-banner img{width:100%;height:100%;object-fit:cover}.bootcamp-details-banner div{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-size:24px}
+.bootcamp-details-heading{display:flex;justify-content:space-between;align-items:end;margin-top:16px}.bootcamp-details-heading h2{margin:4px 0}.bootcamp-details-description{color:#667085}
+.bootcamp-details-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.bootcamp-details-grid section{border:1px solid #edf0f4;border-radius:12px;padding:14px}.bootcamp-details-grid h3{margin:0 0 8px}.bootcamp-details-grid p,.bootcamp-details-grid li{color:#667085;font-size:13px}
+.bootcamp-topic-list{display:flex;flex-wrap:wrap;gap:7px}.bootcamp-topic-list span{background:#eef4ff;color:#315d8d;border-radius:999px;padding:6px 9px;font-size:12px}
+.bootcamp-form{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:20px}.bootcamp-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.bootcamp-form label,.bootcamp-feedback-form label,.bootcamp-modal label{display:grid;gap:7px;color:#344054;font-size:13px;font-weight:700}.bootcamp-wide{grid-column:1/-1}.bootcamp-form input,.bootcamp-form textarea{width:100%;box-sizing:border-box}.bootcamp-check{display:flex!important;grid-auto-flow:column;align-items:center;justify-content:start;margin-top:14px}
+.bootcamp-table-wrap{overflow:auto;border:1px solid #e5e7eb;border-radius:14px;background:#fff}.bootcamp-table{width:100%;border-collapse:collapse}.bootcamp-table th,.bootcamp-table td{text-align:left;padding:12px;border-bottom:1px solid #edf0f4;font-size:13px}.bootcamp-table th{color:#667085;background:#fafbfc}.bootcamp-table td small{display:block;color:#98a2b3}.bootcamp-table input,.bootcamp-table select{border:1px solid #d9dee8;border-radius:7px;padding:7px}
+.bootcamp-status{display:inline-flex;border-radius:999px;padding:5px 8px;text-transform:capitalize;background:#eef2f6;color:#475467}.bootcamp-status.approved{background:#e9f7ef;color:#18794e}.bootcamp-status.rejected{background:#fff0f0;color:#b42318}.bootcamp-row-actions button{border:1px solid #d9dee8;background:#fff;border-radius:7px;padding:6px 8px;cursor:pointer}
+.bootcamp-registration-list{display:grid;gap:10px}.bootcamp-registration-list article{display:flex;justify-content:space-between;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px}.bootcamp-registration-list h3{margin:5px 0}.bootcamp-registration-list p{color:#667085;font-size:13px}.bootcamp-registration-status{display:grid;justify-items:end;gap:7px;font-size:12px;color:#667085}.bootcamp-eligible{display:inline-flex;align-items:center;gap:5px;color:#18794e;font-weight:700}
+.bootcamp-feedback-form{max-width:720px;display:grid;gap:14px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:20px}.bootcamp-feedback-rating{display:grid;gap:7px}.bootcamp-feedback-rating div{display:flex;gap:4px}.bootcamp-feedback-rating button{border:0;background:transparent;color:#cbd5e1;padding:2px;cursor:pointer}.bootcamp-feedback-rating button.active{color:#e4a11b}
+.bootcamp-feedback-list{display:grid;gap:10px}.bootcamp-feedback-list article{display:grid;grid-template-columns:1fr auto;gap:6px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px}.bootcamp-feedback-list article div span{display:block;color:#667085;font-size:12px}.bootcamp-feedback-list article p{grid-column:1/-1;margin:4px 0;color:#475467}.bootcamp-feedback-score{display:flex;align-items:center;gap:5px;color:#d49200}
+.bootcamp-certificate-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.bootcamp-certificate-grid article{border:1px solid #dce3ec;border-radius:12px;padding:16px;background:#fff}.bootcamp-certificate-grid a{display:inline-flex;align-items:center;gap:6px;color:#234b86;font-weight:700;text-decoration:none}
+.bootcamp-alert{display:flex;justify-content:space-between;align-items:center;border-radius:10px;padding:10px 12px;font-size:13px}.bootcamp-alert.success{background:#edf8f1;color:#18794e}.bootcamp-alert.error{background:#fff0f0;color:#b42318}.bootcamp-alert button{border:0;background:transparent;color:inherit}
+.bootcamp-modal-backdrop{position:fixed;inset:0;z-index:100;background:rgba(13,31,53,.45);display:grid;place-items:center;padding:20px}.bootcamp-modal{width:min(560px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:16px;padding:20px;display:grid;gap:12px}.bootcamp-modal-heading{display:flex;justify-content:space-between}.bootcamp-modal-heading h2{margin:4px 0}.bootcamp-modal-heading button{border:0;background:transparent;cursor:pointer}.bootcamp-modal label input{width:100%;box-sizing:border-box}
+@media(max-width:1000px){.bootcamp-card-grid,.bootcamp-certificate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bootcamp-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.bootcamp-role-flow{grid-template-columns:1fr}.bootcamp-card-grid,.bootcamp-certificate-grid,.bootcamp-details-grid,.bootcamp-form-grid{grid-template-columns:1fr}.bootcamp-toolbar{display:grid}.bootcamp-toolbar select{width:100%}.bootcamp-metrics{grid-template-columns:1fr 1fr}.bootcamp-details-heading{align-items:start;gap:12px}.bootcamp-details-banner{height:180px}.bootcamp-registration-list article{display:grid}.bootcamp-registration-status{justify-items:start}.bootcamp-form .bootcamp-wide{grid-column:auto}}
