@@ -32,6 +32,7 @@ import HackathonWorkspace from './HackathonWorkspace.jsx'
 import CertificateWorkspace from './CertificateWorkspace.jsx'
 import CourseWorkspace from './courses/CourseWorkspace.jsx'
 import CourseEditor from './courses/CourseEditor.jsx'
+import BootcampWorkspace from './BootcampWorkspace.jsx'
 
 const studentNavigation = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -67,6 +68,7 @@ const emptyData = {
   students: [],
   enrollments: [],
   bootcampRegistrations: [],
+  bootcampFeedback: [],
   mentoringRegistrations: [],
   hackathonRegistrations: [],
   hackathonSubmissions: [],
@@ -489,6 +491,7 @@ export default function PortalDashboard() {
     if (role === 'student') {
       next.activity = await portalApi('/api/activity/')
       next.certificates = await portalApi('/api/certificates/')
+      next.bootcampFeedback = await portalApi('/api/bootcamp-feedback/')
     } else {
       const leadEntries = await Promise.all([
         ['analytics', '/api/analytics/'],
@@ -499,6 +502,7 @@ export default function PortalDashboard() {
         ['mentoringRegistrations', '/api/mentoring-registrations/'],
         ['hackathonRegistrations', '/api/hackathon-registrations/'],
         ['hackathonSubmissions', '/api/hackathon-submissions/'],
+        ['bootcampFeedback', '/api/bootcamp-feedback/'],
       ].map(async ([key, path]) => [key, await portalApi(path)]))
       Object.assign(next, Object.fromEntries(leadEntries))
     }
@@ -1154,7 +1158,19 @@ export default function PortalDashboard() {
           onFocusHandled={clearCourseFocus}
         />
       )
-      case 'bootcamps': return renderBootcamps(isLead)
+      case 'bootcamps': return (
+        <BootcampWorkspace
+          bootcamps={data.bootcamps}
+          registrations={data.bootcampRegistrations}
+          activity={data.activity}
+          certificates={data.certificates}
+          feedback={data.bootcampFeedback}
+          students={data.students}
+          isLead={isLead}
+          user={user}
+          onReload={() => loadData(user.role)}
+        />
+      )
       case 'hackathons': return isLead ? (
         <>
           <HackathonWorkspace
@@ -1306,7 +1322,7 @@ export default function PortalDashboard() {
                   ? isLead ? 'Manage community learning and stay close to what students are building.' : 'A space for your learning, activities, and community updates.'
                   : isLead ? `Manage ${currentPage.toLowerCase()} using current SLTC portal data.` : `Explore ${currentPage.toLowerCase()} shared by the SLTC community.`}</p>
               </div>
-              {isLead && activeTab !== 'overview' && ['courses', 'bootcamps', 'hackathons', 'mentoring', 'announcements'].includes(activeTab) && !editor && (
+              {isLead && activeTab !== 'overview' && ['courses', 'hackathons', 'mentoring', 'announcements'].includes(activeTab) && !editor && (
                 <button className="portal-primary-button" onClick={() => setEditor({ type: activeTab, item: null })}><Plus size={16} /> Create {resourceLabels[activeTab]?.toLowerCase() || 'item'}</button>
               )}
             </div>

@@ -86,19 +86,54 @@ class Enrollment(models.Model):
 
 
 class Bootcamp(ManagedContent):
+    short_description = models.CharField(max_length=240, blank=True)
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
+    registration_opens_at = models.DateTimeField(null=True, blank=True)
     registration_deadline = models.DateTimeField(null=True, blank=True)
+    banner = models.FileField(upload_to="bootcamps/banners/", blank=True)
+    topics = JSONTextField(default=list, blank=True)
+    agenda = JSONTextField(default=list, blank=True)
+    instructor = models.CharField(max_length=160, blank=True)
+    venue_or_mode = models.CharField(max_length=240, blank=True)
+    eligibility = models.TextField(blank=True)
+    eligible_departments = JSONTextField(default=list, blank=True)
+    eligible_years = JSONTextField(default=list, blank=True)
+    max_participants = models.PositiveIntegerField(null=True, blank=True)
+    certificate_available = models.BooleanField(default=False)
 
     def registration_open(self):
-        return not self.registration_deadline or self.registration_deadline >= timezone.now()
+        now = timezone.now()
+        starts_open = not self.registration_opens_at or self.registration_opens_at <= now
+        not_closed = not self.registration_deadline or self.registration_deadline >= now
+        return starts_open and not_closed
 
 
 class BootcampRegistration(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
+    class AttendanceStatus(models.TextChoices):
+        NOT_MARKED = "not_marked", "Not marked"
+        PRESENT = "present", "Present"
+        ABSENT = "absent", "Absent"
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     bootcamp = models.ForeignKey(
         Bootcamp, on_delete=models.CASCADE, related_name="registrations"
     )
+    student_name = models.CharField(max_length=160, blank=True)
+    college_id = models.CharField(max_length=80, blank=True)
+    department = models.CharField(max_length=120, blank=True)
+    year_of_study = models.CharField(max_length=40, blank=True)
+    phone_number = models.CharField(max_length=30, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    attendance_status = models.CharField(max_length=12, choices=AttendanceStatus.choices, default=AttendanceStatus.NOT_MARKED)
+    participation_status = models.CharField(max_length=30, blank=True)
+    remarks = models.TextField(blank=True)
+    certificate_eligible = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -106,6 +141,25 @@ class BootcampRegistration(models.Model):
             models.UniqueConstraint(
                 fields=["user", "bootcamp"], name="unique_bootcamp_registration"
             )
+        ]
+        ordering = ["-created_at"]
+
+
+class BootcampFeedback(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    bootcamp = models.ForeignKey(Bootcamp, on_delete=models.CASCADE, related_name="feedback")
+    overall_rating = models.PositiveSmallIntegerField()
+    content_rating = models.PositiveSmallIntegerField()
+    instructor_rating = models.PositiveSmallIntegerField()
+    organization_rating = models.PositiveSmallIntegerField()
+    comments = models.TextField(blank=True)
+    suggestions = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "bootcamp"], name="unique_bootcamp_feedback")
         ]
         ordering = ["-created_at"]
 

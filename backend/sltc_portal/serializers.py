@@ -12,6 +12,7 @@ from rest_framework import serializers
 from .models import (
     Announcement,
     Bootcamp,
+    BootcampFeedback,
     BootcampRegistration,
     Certificate,
     CertificateAudit,
@@ -201,10 +202,20 @@ class EnrollmentUpdateSerializer(serializers.ModelSerializer):
 
 class BootcampSerializer(EventScheduleMixin, ManagedFieldsMixin, serializers.ModelSerializer):
     event_label = "bootcamp"
+    topics = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    agenda = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    eligible_departments = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    eligible_years = serializers.ListField(child=serializers.CharField(), required=False, default=list)
 
     class Meta:
         model = Bootcamp
-        fields = ["id", "title", "description", "starts_at", "ends_at", "registration_deadline", "is_published", "created_by", "created_at", "updated_at"]
+        fields = [
+            "id", "title", "short_description", "description", "starts_at", "ends_at",
+            "registration_opens_at", "registration_deadline", "banner", "topics", "agenda",
+            "instructor", "venue_or_mode", "eligibility", "eligible_departments",
+            "eligible_years", "max_participants", "certificate_available", "is_published",
+            "created_by", "created_at", "updated_at",
+        ]
 
 
 class BootcampRegistrationSerializer(serializers.ModelSerializer):
@@ -213,7 +224,26 @@ class BootcampRegistrationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = BootcampRegistration
-        fields = ["id", "user", "bootcamp", "created_at"]
+        fields = [
+            "id", "user", "bootcamp", "student_name", "college_id", "department",
+            "year_of_study", "phone_number", "status", "attendance_status",
+            "participation_status", "remarks", "certificate_eligible", "created_at",
+        ]
+        read_only_fields = ["id", "user", "bootcamp", "created_at"]
+
+
+class BootcampFeedbackSerializer(serializers.ModelSerializer):
+    bootcamp = BootcampSerializer(read_only=True)
+    user = PublicUserSerializer(read_only=True)
+
+    class Meta:
+        model = BootcampFeedback
+        fields = [
+            "id", "user", "bootcamp", "overall_rating", "content_rating",
+            "instructor_rating", "organization_rating", "comments", "suggestions",
+            "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "user", "bootcamp", "created_at", "updated_at"]
 
 
 class HackathonRoundSerializer(serializers.Serializer):

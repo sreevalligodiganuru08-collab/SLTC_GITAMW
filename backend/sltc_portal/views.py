@@ -35,6 +35,7 @@ from rest_framework.views import APIView
 from .models import (
     Announcement,
     Bootcamp,
+    BootcampFeedback,
     BootcampRegistration,
     Certificate,
     CertificateAudit,
@@ -78,6 +79,7 @@ logger = logging.getLogger(__name__)
 from .serializers import (
     AnnouncementSerializer,
     BootcampRegistrationSerializer,
+    BootcampFeedbackSerializer,
     BootcampSerializer,
     EnrollmentSerializer,
     HackathonRegistrationCreateSerializer,
@@ -442,13 +444,113 @@ class BootcampRegisterView(APIView):
         bootcamp = get_object_or_404(Bootcamp, pk=pk, is_published=True)
         if not bootcamp.registration_open():
             raise ValidationError({"detail": "Registration for this bootcamp has closed."})
+        existing = BootcampRegistration.objects.filter(user=request.user, bootcamp=bootcamp).first()
+        if existing:
+            raise ValidationError({"detail": "You are already registered for this bootcamp."})
+        approved_count = BootcampRegistration.objects.filter(
+            bootcamp=bootcamp,
+            status=BootcampRegistration.Status.APPROVED,
+        ).count()
+        if bootcamp.max_participants and approved_count >= bootcamp.max_participants:
+            raise ValidationError({"detail": "This bootcamp has reached participant capacity."})
+        data = request.data
+        department = str(data.get("department", "")).strip()
+        year = str(data.get("year_of_study", "")).strip()
+        if bootcamp.eligible_departments and department not in bootcamp.eligible_departments:
+            raise ValidationError({"department": "Your department is not eligible for this bootcamp."})
+        if bootcamp.eligible_years and year not in bootcamp.eligible_years:
+            raise ValidationError({"year_of_study": "Your year of study is not eligible for this bootcamp."})
         registration, created = BootcampRegistration.objects.get_or_create(
-            user=request.user, bootcamp=bootcamp
+            user=request.user,
+            bootcamp=bootcamp,
+            defaults={
+                "student_name": str(data.get("student_name", request.user.full_name)).strip(),
+                "college_id": str(data.get("college_id", "")).strip(),
+                "department": department,
+                "year_of_study": year,
+                "phone_number": str(data.get("phone_number", "")).strip(),
+            },
         )
         return Response(
             BootcampRegistrationSerializer(registration).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+class BootcampRegistrationDetailView(generics.RetrieveUpdateAPIView):
+    serializer_class = BootcampRegistrationSerializer
+    permission_classes = [permissions.IsAuthenticated, IsLead]
+    queryset = BootcampRegistration.objects.select_related("user", "bootcamp")
+
+    def update(self, request, *args, **kwargs):
+        registration = self.get_object()
+        allowed = {
+            "status", "attendance_status", "participation_status",
+            "remarks", "certificate_eligible",
+        }
+        payload = {key: request.data[key] for key in allowed if key in request.data}
+        if payload.get("status") == "approved":
+            capacity = registration.bootcamp.max_participants
+            if capacity:
+                approved_count = BootcampRegistration.objects.filter(
+                    bootcamp=registration.bootcamp,
+                    status=BootcampRegistration.Status.APPROVED,
+                ).exclude(pk=registration.pk).count()
+                if approved_count >= capacity:
+                    raise ValidationError({"detail": "This bootcamp has reached participant capacity."})
+        if "certificate_eligible" not in payload:
+            is_present = payload.get("attendance_status", registration.attendance_status) == "present"
+            has_participation = bool(payload.get("participation_status", registration.participation_status))
+            payload["certificate_eligible"] = is_present and has_participation
+        for key, value in payload.items():
+            setattr(registration, key, value)
+        registration.save()
+        return Response(BootcampRegistrationSerializer(registration).data)
+
+
+class BootcampFeedbackView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if request.user.role == User.Role.LEAD:
+            feedback = BootcampFeedback.objects.select_related("user", "bootcamp").all()
+        else:
+            feedback = BootcampFeedback.objects.filter(user=request.user).select_related("bootcamp")
+        return Response(BootcampFeedbackSerializer(feedback, many=True).data)
+
+    def post(self, request):
+        if request.user.role != User.Role.STUDENT:
+            raise permissions.PermissionDenied("Only students can submit bootcamp feedback.")
+        bootcamp_id = request.data.get("bootcamp")
+        bootcamp = get_object_or_404(Bootcamp, pk=bootcamp_id)
+        if bootcamp.ends_at >= timezone.now():
+            raise ValidationError({"detail": "Feedback can only be submitted after the bootcamp ends."})
+        registration = BootcampRegistration.objects.filter(
+            user=request.user,
+            bootcamp=bootcamp,
+            status=BootcampRegistration.Status.APPROVED,
+        ).first()
+        if not registration:
+            raise ValidationError({"detail": "Only registered and approved participants can submit feedback."})
+        if BootcampFeedback.objects.filter(user=request.user, bootcamp=bootcamp).exists():
+            raise ValidationError({"detail": "Feedback has already been submitted for this bootcamp."})
+        ratings = [
+            int(request.data.get(key, 0))
+            for key in ("overall_rating", "content_rating", "instructor_rating", "organization_rating")
+        ]
+        if any(rating < 1 or rating > 5 for rating in ratings):
+            raise ValidationError({"detail": "All ratings must be between 1 and 5."})
+        feedback = BootcampFeedback.objects.create(
+            user=request.user,
+            bootcamp=bootcamp,
+            overall_rating=ratings[0],
+            content_rating=ratings[1],
+            instructor_rating=ratings[2],
+            organization_rating=ratings[3],
+            comments=str(request.data.get("comments", "")).strip(),
+            suggestions=str(request.data.get("suggestions", "")).strip(),
+        )
+        return Response(BootcampFeedbackSerializer(feedback).data, status=status.HTTP_201_CREATED)
 
 
 class BootcampRegistrationListView(generics.ListAPIView):
