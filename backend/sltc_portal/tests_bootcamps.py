@@ -209,3 +209,43 @@ class BootcampApiTests(TestCase):
         self.assertEqual(other_client.get("/api/bootcamp-feedback/").data, [])
         self.assertEqual(len(self.student_client.get("/api/bootcamp-feedback/").data), 1)
         self.assertEqual(len(self.lead_client.get("/api/bootcamp-feedback/").data), 1)
+
+    def test_feedback_rejects_malformed_input_without_crashing(self):
+        now = timezone.now()
+        ended = Bootcamp.objects.create(
+            title="Finished bootcamp", description="Done", starts_at=now - timedelta(days=3),
+            ends_at=now - timedelta(days=2), is_published=True, created_by=self.lead,
+        )
+        BootcampRegistration.objects.create(
+            user=self.student, bootcamp=ended, status=BootcampRegistration.Status.APPROVED
+        )
+        ratings = {"overall_rating": 5, "content_rating": 4, "instructor_rating": 5, "organization_rating": 4}
+
+        for bad_bootcamp in ("abc", [1], None):
+            response = self.student_client.post(
+                "/api/bootcamp-feedback/", dict(ratings, bootcamp=bad_bootcamp), format="json"
+            )
+            self.assertEqual(response.status_code, 400, bad_bootcamp)
+
+        for bad_rating in ("abc", "4.5", 4.7, None, True, "", 0, 6):
+            response = self.student_client.post(
+                "/api/bootcamp-feedback/", dict(ratings, bootcamp=ended.pk, content_rating=bad_rating), format="json"
+            )
+            self.assertEqual(response.status_code, 400, bad_rating)
+            self.assertIn("between 1 and 5", response.data["detail"])
+        missing = dict(ratings, bootcamp=ended.pk)
+        del missing["organization_rating"]
+        self.assertEqual(
+            self.student_client.post("/api/bootcamp-feedback/", missing, format="json").status_code, 400
+        )
+        self.assertEqual(BootcampFeedback.objects.count(), 0)
+
+        # Numeric strings, as sent by HTML forms, are still accepted.
+        accepted = self.student_client.post(
+            "/api/bootcamp-feedback/",
+            {"bootcamp": str(ended.pk), "overall_rating": "5", "content_rating": "4",
+             "instructor_rating": "3", "organization_rating": "2"},
+            format="json",
+        )
+        self.assertEqual(accepted.status_code, 201, accepted.data)
+        self.assertEqual(accepted.data["content_rating"], 4)

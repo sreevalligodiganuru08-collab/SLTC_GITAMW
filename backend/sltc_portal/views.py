@@ -521,7 +521,10 @@ class BootcampFeedbackView(APIView):
     def post(self, request):
         if request.user.role != User.Role.STUDENT:
             raise PermissionDenied("Only students can submit bootcamp feedback.")
-        bootcamp_id = request.data.get("bootcamp")
+        try:
+            bootcamp_id = serializers.IntegerField(min_value=1).run_validation(request.data.get("bootcamp"))
+        except ValidationError:
+            raise ValidationError({"detail": "Select a valid bootcamp."})
         bootcamp = get_object_or_404(Bootcamp, pk=bootcamp_id)
         if bootcamp.ends_at >= timezone.now():
             raise ValidationError({"detail": "Feedback can only be submitted after the bootcamp ends."})
@@ -534,12 +537,14 @@ class BootcampFeedbackView(APIView):
             raise ValidationError({"detail": "Only registered and approved participants can submit feedback."})
         if BootcampFeedback.objects.filter(user=request.user, bootcamp=bootcamp).exists():
             raise ValidationError({"detail": "Feedback has already been submitted for this bootcamp."})
-        ratings = [
-            int(request.data.get(key, 0))
-            for key in ("overall_rating", "content_rating", "instructor_rating", "organization_rating")
-        ]
-        if any(rating < 1 or rating > 5 for rating in ratings):
-            raise ValidationError({"detail": "All ratings must be between 1 and 5."})
+        rating_field = serializers.IntegerField(min_value=1, max_value=5)
+        try:
+            ratings = [
+                rating_field.run_validation(request.data.get(key))
+                for key in ("overall_rating", "content_rating", "instructor_rating", "organization_rating")
+            ]
+        except ValidationError:
+            raise ValidationError({"detail": "All ratings must be whole numbers between 1 and 5."})
         feedback = BootcampFeedback.objects.create(
             user=request.user,
             bootcamp=bootcamp,
