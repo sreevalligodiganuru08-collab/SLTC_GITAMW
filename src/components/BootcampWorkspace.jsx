@@ -200,22 +200,6 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
 
   return (
     <div className="bootcamp-module">
-      <div className="bootcamp-role-flow" aria-label="Bootcamp module roles">
-        <section>
-          <span className="bootcamp-role-kicker">STUDENT</span>
-          <strong>Explore & register</strong>
-          <div>
-            <span>Explore bootcamps</span><ChevronRight size={12} /><span>View details</span><ChevronRight size={12} /><span>Register</span>
-          </div>
-        </section>
-        <section className="lead">
-          <span className="bootcamp-role-kicker">LEAD</span>
-          <strong>Organize & manage</strong>
-          <div>
-            <span>Create bootcamp</span><ChevronRight size={12} /><span>Manage registrations</span><ChevronRight size={12} /><span>Track & certify</span>
-          </div>
-        </section>
-      </div>
       <div className="bootcamp-subnav">
         {(isLead ? leadTabs : studentTabs).map(([id, label]) => (
           <button key={id} className={tab === id ? 'active' : ''} onClick={() => { setTab(id); setSelected(null); setError(''); setNotice('') }}>{label}</button>
