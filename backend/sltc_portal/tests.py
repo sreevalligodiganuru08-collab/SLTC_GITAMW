@@ -330,17 +330,35 @@ class PortalAuthTests(TestCase):
         student_submission = student_activity.data["hackathons"][0]["submissions"][0]
         self.assertNotIn("evaluation_status", student_submission)
 
+        # Results cannot be published until every submission has a score.
+        unscored_publish = self.client.patch(
+            "/api/hackathons/{}/".format(hackathon.data["id"]),
+            {"results_published": True},
+            format="json",
+            **csrf_headers(self.client),
+        )
+        self.assertEqual(unscored_publish.status_code, 400)
+        self.assertIn("results_published", unscored_publish.data)
+        scored = self.client.patch(
+            "/api/hackathon-submissions/{}/review/".format(submission.data["id"]),
+            {"evaluation_score": 85},
+            format="json",
+            **csrf_headers(self.client),
+        )
+        self.assertEqual(scored.status_code, 200, scored.data)
+
         published = self.client.patch(
             "/api/hackathons/{}/".format(hackathon.data["id"]),
             {"results_published": True},
             format="json",
             **csrf_headers(self.client),
         )
-        self.assertEqual(published.status_code, 200)
+        self.assertEqual(published.status_code, 200, published.data)
         student_activity = student.get("/api/activity/")
         student_submission = student_activity.data["hackathons"][0]["submissions"][0]
         self.assertEqual(student_submission["evaluation_status"], "accepted")
         self.assertEqual(student_submission["evaluation_notes"], "Ready")
+        self.assertEqual(student_submission["evaluation_score"], 85)
 
     def test_team_invite_is_one_time_and_membership_is_hackathon_scoped(self):
         lead, lead_client = self.portal_user("teamlead", User.Role.LEAD)
