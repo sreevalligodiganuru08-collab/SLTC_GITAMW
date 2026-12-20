@@ -100,8 +100,10 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
     setError('')
     setNotice('')
     try {
+      // The banner is only sent as a file upload; a JSON `banner: null` is rejected.
+      const { banner: _banner, ...fields } = form
       const payload = {
-        ...form,
+        ...fields,
         topics: form.topics.split(',').map((item) => item.trim()).filter(Boolean),
         agenda: form.agenda.split('\n').map((item) => item.trim()).filter(Boolean),
         eligible_departments: form.eligible_departments.split(',').map((item) => item.trim()).filter(Boolean),
