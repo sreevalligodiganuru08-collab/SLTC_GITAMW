@@ -520,7 +520,7 @@ class BootcampFeedbackView(APIView):
 
     def post(self, request):
         if request.user.role != User.Role.STUDENT:
-            raise permissions.PermissionDenied("Only students can submit bootcamp feedback.")
+            raise PermissionDenied("Only students can submit bootcamp feedback.")
         bootcamp_id = request.data.get("bootcamp")
         bootcamp = get_object_or_404(Bootcamp, pk=bootcamp_id)
         if bootcamp.ends_at >= timezone.now():
