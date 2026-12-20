@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Award,
   CalendarDays,
@@ -46,7 +46,9 @@ function ratingControl(value, onChange, label) {
   )
 }
 
-export default function BootcampWorkspace({ bootcamps, registrations, activity, certificates, feedback, students, isLead, user, onReload }) {
+const REGISTRATION_REFRESH_MS = 15000
+
+export default function BootcampWorkspace({ bootcamps, registrations, activity, certificates, feedback, students, isLead, user, onReload, onRefreshRegistrations }) {
   const [tab, setTab] = useState(isLead ? 'manage' : 'explore')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -87,6 +89,28 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
   }), [bootcamps, search, categoryFilter, statusFilter])
 
   const categories = useMemo(() => [...new Set(bootcamps.flatMap((item) => item.topics || []).filter(Boolean))], [bootcamps])
+
+  // While a lead is looking at the dashboard or the registrations list, pick up new
+  // registrations without a page reload. Polling pauses while the browser tab is hidden.
+  useEffect(() => {
+    if (!isLead || !onRefreshRegistrations || !['manage', 'registrations'].includes(tab)) return undefined
+    let inFlight = false
+    const refresh = () => {
+      if (document.hidden || inFlight) return
+      inFlight = true
+      Promise.resolve(onRefreshRegistrations())
+        .catch(() => {}) // A missed background refresh is retried on the next tick.
+        .finally(() => { inFlight = false })
+    }
+    refresh()
+    const timer = setInterval(refresh, REGISTRATION_REFRESH_MS)
+    const handleVisibility = () => { if (!document.hidden) refresh() }
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [isLead, tab, onRefreshRegistrations])
 
   async function reload(message) {
     if (message) setNotice(message)

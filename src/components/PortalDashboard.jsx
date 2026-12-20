@@ -475,6 +475,11 @@ export default function PortalDashboard() {
   const isLead = user?.role === 'lead'
   const navigation = isLead ? leadNavigation : studentNavigation
   const clearCourseFocus = useCallback(() => setFocusCourseId(null), [])
+  // Fetches only the bootcamp registrations, so the lead's list can be polled cheaply.
+  const refreshBootcampRegistrations = useCallback(async () => {
+    const rows = await portalApi('/api/bootcamp-registrations/')
+    setData((current) => ({ ...current, bootcampRegistrations: rows }))
+  }, [])
 
   async function loadData(role) {
     const routes = {
@@ -1169,6 +1174,7 @@ export default function PortalDashboard() {
           isLead={isLead}
           user={user}
           onReload={() => loadData(user.role)}
+          onRefreshRegistrations={isLead ? refreshBootcampRegistrations : undefined}
         />
       )
       case 'hackathons': return isLead ? (
