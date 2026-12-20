@@ -69,6 +69,7 @@ export async function portalApi(path, options = {}) {
   if (!response.ok) {
     const error = new Error(getErrorMessage(data, `Request failed (${response.status}).`))
     error.status = response.status
+    error.data = data
     throw error
   }
   return data

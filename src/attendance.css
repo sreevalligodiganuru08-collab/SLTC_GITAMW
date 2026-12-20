@@ -1,0 +1,89 @@
+/* Bootcamp QR attendance. Builds on the .bootcamp-* styles in portal.css. */
+
+.attendance-panel{display:grid;gap:14px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:18px}
+.attendance-panel h3{margin:4px 0 0;color:#183b66}
+.attendance-muted{margin:0;color:#667085;font-size:13px}
+.attendance-heading{display:flex;justify-content:space-between;align-items:end;gap:14px;flex-wrap:wrap}
+.attendance-selectors{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.attendance-selectors label,.attendance-new-session label{display:grid;gap:6px;color:#344054;font-size:12px;font-weight:700}
+.attendance-selectors select,.attendance-new-session input,.bootcamp-modal select{border:1px solid #d9dee8;border-radius:9px;background:#fff;padding:9px 11px;color:#1f2937;min-width:170px}
+.attendance-selectors .bootcamp-secondary{display:inline-flex;align-items:center;gap:6px}
+.attendance-new-session{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;border:1px dashed #c9d5e6;border-radius:12px;padding:14px;background:#f8fafd}
+.attendance-new-session input{width:100%;box-sizing:border-box}
+.attendance-new-session .bootcamp-form-actions{grid-column:1/-1;margin-top:0;justify-content:flex-end}
+.attendance-wide{grid-column:1/-1}
+
+.attendance-session-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.attendance-session-status{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:6px 11px;font-size:12px;font-weight:800}
+.attendance-session-status.open{background:#e9f7ef;color:#18794e}
+.attendance-session-status.closed{background:#f2f4f7;color:#475467}
+
+.attendance-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.attendance-controls .bootcamp-primary,.attendance-controls .bootcamp-secondary{display:inline-flex;align-items:center;gap:7px}
+.attendance-upload{position:relative;overflow:hidden}
+.attendance-upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.attendance-upload.disabled{opacity:.55;pointer-events:none}
+.attendance-sound{display:inline-flex;align-items:center;gap:6px;margin-left:auto;color:#667085;font-size:12px;font-weight:700}
+
+.attendance-scan-area{display:grid;gap:12px;justify-items:center}
+.attendance-scan-area:empty{display:none}
+.attendance-scanner{width:min(460px,100%);display:grid;gap:8px}
+.attendance-scanner-region{width:100%;min-height:240px;border-radius:14px;overflow:hidden;background:#0d1f35;border:2px solid #c99a35}
+.attendance-scanner-region video{display:block;width:100%!important;height:auto!important}
+.attendance-scanner-hint{margin:0;text-align:center;color:#475467;font-size:13px}
+.attendance-scanner-error{display:flex;align-items:center;gap:8px;margin:0;border-radius:10px;padding:10px 12px;background:#fff0f0;color:#b42318;font-size:13px;width:min(460px,100%);box-sizing:border-box}
+.attendance-upload-preview{position:relative;margin:0}
+.attendance-upload-preview img{display:block;max-width:220px;max-height:220px;border-radius:10px;border:1px solid #e5e7eb}
+.attendance-upload-preview button{position:absolute;top:6px;right:6px;border:0;border-radius:999px;background:rgba(13,31,53,.7);color:#fff;width:24px;height:24px;display:grid;place-items:center;cursor:pointer}
+.attendance-hidden-decoder{display:none}
+
+.attendance-result{display:flex;gap:12px;align-items:flex-start;width:min(460px,100%);box-sizing:border-box;border-radius:14px;padding:14px 16px;border:1px solid}
+.attendance-result strong{display:block;font-size:15px}
+.attendance-result p{margin:3px 0 0;font-size:13px}
+.attendance-result small{display:block;margin-top:6px;opacity:.8}
+.attendance-result.success{background:#edf8f1;border-color:#b7e1c7;color:#14633f}
+.attendance-result.warning{background:#fffaf0;border-color:#eed59a;color:#7a5200}
+.attendance-result.error{background:#fff0f0;border-color:#f5c2c0;color:#a8201a}
+
+.attendance-state{display:inline-flex;border-radius:999px;padding:4px 9px;font-size:12px;font-weight:700;text-transform:capitalize;background:#f2f4f7;color:#475467}
+.attendance-state.present{background:#e9f7ef;color:#18794e}
+.attendance-state.absent{background:#fff4ed;color:#b54708}
+.attendance-empty{text-align:center!important;color:#98a2b3}
+.attendance-overall-heading{margin:0;padding:14px 12px 4px;font-size:15px;color:#183b66}
+
+/* Student pass */
+.qr-pass-modal{width:min(440px,100%)}
+.qr-pass-card{display:grid;justify-items:center;gap:10px;border:1px solid #dce3ec;border-top:4px solid #c99a35;border-radius:14px;padding:18px;background:#fff;text-align:center}
+.qr-pass-brand{font-size:10px;letter-spacing:.14em;font-weight:800;color:#6d7f98}
+.qr-pass-card h3{margin:0;color:#102a52}
+.qr-pass-code{display:grid;place-items:center;min-height:220px;width:100%}
+.qr-pass-code img{width:min(260px,100%);height:auto;image-rendering:pixelated}
+.qr-pass-unavailable{display:grid;justify-items:center;gap:8px;color:#667085;max-width:280px}
+.qr-pass-unavailable p{margin:0;font-size:13px}
+.qr-pass-card dl{display:grid;gap:6px;width:100%;margin:0}
+.qr-pass-card dl div{display:flex;justify-content:space-between;gap:12px;font-size:13px;border-top:1px solid #f0f2f5;padding-top:6px}
+.qr-pass-card dt{color:#667085}
+.qr-pass-card dd{margin:0;font-weight:700;color:#1f2937;text-align:right}
+.qr-pass-instruction{margin:4px 0 0;font-size:13px;color:#183b66;font-weight:700}
+.qr-pass-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:1;text-decoration:none}
+.qr-pass-history h4{margin:0 0 6px;color:#183b66}
+.qr-pass-history ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.qr-pass-history li{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#475467}
+.bootcamp-registration-status .qr-pass-open{display:inline-flex;align-items:center;gap:5px}
+
+@media(max-width:650px){
+  .attendance-panel{padding:14px}
+  .attendance-selectors,.attendance-selectors label{width:100%}
+  .attendance-selectors select{width:100%}
+  .attendance-new-session{grid-template-columns:1fr}
+  .attendance-controls>*{flex:1 1 calc(50% - 8px);justify-content:center}
+  .attendance-sound{margin-left:0}
+}
+
+/* Print only the pass while BootcampQrPass prints. */
+@media print{
+  body.printing-qr-pass *{visibility:hidden}
+  body.printing-qr-pass .qr-pass-card,body.printing-qr-pass .qr-pass-card *{visibility:visible}
+  body.printing-qr-pass .qr-pass-card{position:fixed;top:0;left:50%;transform:translateX(-50%);width:90mm;border-color:#999}
+  body.printing-qr-pass .bootcamp-modal-backdrop{background:none}
+}

@@ -35,6 +35,7 @@ from rest_framework.views import APIView
 from .models import (
     Announcement,
     Bootcamp,
+    BootcampAttendanceCredential,
     BootcampFeedback,
     BootcampRegistration,
     Certificate,
@@ -505,6 +506,9 @@ class BootcampRegistrationDetailView(generics.RetrieveUpdateAPIView):
         for key, value in payload.items():
             setattr(registration, key, value)
         registration.save()
+        if registration.status == BootcampRegistration.Status.APPROVED:
+            # An approved registration gets its QR attendance pass straight away.
+            BootcampAttendanceCredential.issue_for(registration)
         return Response(BootcampRegistrationSerializer(registration).data)
 
 

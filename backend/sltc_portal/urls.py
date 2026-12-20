@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .attendance_urls import urlpatterns as attendance_urlpatterns
 from .course_urls import urlpatterns as course_urlpatterns
 
 from .views import (
@@ -147,3 +148,6 @@ urlpatterns = [
 
 # Courses module (curriculum, timetable, chat, tests, tasks, progress, feedback, certificates).
 urlpatterns += course_urlpatterns
+
+# QR-code bootcamp attendance (sessions, scanning, corrections, CSV export, student passes).
+urlpatterns += attendance_urlpatterns

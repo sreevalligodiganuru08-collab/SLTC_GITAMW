@@ -44,6 +44,9 @@ CSRF_TRUSTED_ORIGINS = [
     if origin.strip()
 ]
 SLTC_LEAD_INVITE_CODE = os.environ.get("SLTC_LEAD_INVITE_CODE", "")
+# Optional key for bootcamp attendance QR passes; falls back to SECRET_KEY when empty.
+# Set it so passes stay valid if SECRET_KEY is rotated. Changing it reissues all passes.
+SLTC_ATTENDANCE_QR_KEY = os.environ.get("SLTC_ATTENDANCE_QR_KEY", "")
 RAZORPAY_MODE = os.environ.get("RAZORPAY_MODE", "test").lower()
 RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")

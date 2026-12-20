@@ -1,6 +1,12 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
+from .attendance_models import (
+    BootcampAttendance,
+    BootcampAttendanceCredential,
+    BootcampAttendanceLog,
+    BootcampAttendanceSession,
+)
 from .course_models import (
     CourseChatMessage,
     CourseClassSlot,
@@ -52,3 +58,30 @@ admin.site.register(
     [CourseModule, CourseMaterial, CourseClassSlot, CourseChatMessage, CourseTest,
      CourseTestAttempt, CourseTask, CourseTaskSubmission, CourseFeedback]
 )
+
+
+@admin.register(BootcampAttendanceSession)
+class BootcampAttendanceSessionAdmin(admin.ModelAdmin):
+    list_display = ("title", "bootcamp", "session_date", "status", "created_by")
+    list_filter = ("status",)
+
+
+@admin.register(BootcampAttendance)
+class BootcampAttendanceAdmin(admin.ModelAdmin):
+    list_display = ("registration", "session", "status", "method", "marked_by", "marked_at")
+    list_filter = ("status", "method")
+
+
+@admin.register(BootcampAttendanceCredential)
+class BootcampAttendanceCredentialAdmin(admin.ModelAdmin):
+    # The nonce and hash are hidden: with the server key they would reproduce the pass.
+    list_display = ("registration", "status", "created_at", "revoked_at")
+    list_filter = ("status",)
+    exclude = ("nonce", "token_hash")
+    readonly_fields = ("registration", "created_at", "updated_at")
+
+
+@admin.register(BootcampAttendanceLog)
+class BootcampAttendanceLogAdmin(admin.ModelAdmin):
+    list_display = ("action", "bootcamp", "session", "registration", "actor", "created_at")
+    list_filter = ("action",)

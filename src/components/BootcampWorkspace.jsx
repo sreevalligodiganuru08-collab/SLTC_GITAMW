@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Download,
   MapPin,
+  QrCode,
   Search,
   Star,
   UsersRound,
@@ -13,6 +14,8 @@ import {
 } from 'lucide-react'
 import { portalApi } from '../lib/portalApi.js'
 import CertificateWorkspace from './CertificateWorkspace.jsx'
+import BootcampAttendance from './attendance/BootcampAttendance.jsx'
+import BootcampQrPass from './attendance/BootcampQrPass.jsx'
 
 function formatDate(value) {
   if (!value) return 'To be announced'
@@ -65,6 +68,7 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
     organization_rating: 0, comments: '', suggestions: '',
   })
   const [busy, setBusy] = useState(false)
+  const [passFor, setPassFor] = useState(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
@@ -300,13 +304,15 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
               {registrations.map((row) => <tr key={row.id}><td><strong>{row.user.full_name}</strong><small>{row.college_id || row.user.username}</small></td><td>{row.department || '—'}</td><td>{row.year_of_study || '—'}</td><td>{row.user.email}</td><td><span className={`bootcamp-status ${row.status}`}>{row.status}</span></td><td><div className="bootcamp-row-actions"><button onClick={() => updateRegistration(row, { status: 'approved' })} disabled={busy}>Approve</button><button onClick={() => updateRegistration(row, { status: 'rejected' })} disabled={busy}>Reject</button></div></td></tr>)}
             </tbody></table>
           ) : (
-            <div className="bootcamp-registration-list">{myRegistrations.map((row) => <article key={row.id}><div><span className="bootcamp-eyebrow">REGISTRATION</span><h3>{row.bootcamp.title}</h3><p>Registered {formatDate(row.created_at)}</p></div><div className="bootcamp-registration-status"><span className={`bootcamp-status ${row.status}`}>{row.status}</span><span>{row.attendance_status?.replace('_', ' ') || 'Not marked'} attendance</span>{row.certificate_eligible && <span className="bootcamp-eligible"><Award size={14} /> Certificate eligible</span>}</div></article>)}</div>
+            <div className="bootcamp-registration-list">{myRegistrations.map((row) => <article key={row.id}><div><span className="bootcamp-eyebrow">REGISTRATION</span><h3>{row.bootcamp.title}</h3><p>Registered {formatDate(row.created_at)}</p></div><div className="bootcamp-registration-status"><span className={`bootcamp-status ${row.status}`}>{row.status}</span><span>{row.attendance_status?.replace('_', ' ') || 'Not marked'} attendance</span>{row.certificate_eligible && <span className="bootcamp-eligible"><Award size={14} /> Certificate eligible</span>}{row.status === 'approved' ? <button type="button" className="bootcamp-primary qr-pass-open" onClick={() => setPassFor(row.id)}><QrCode size={14} /> My QR Pass</button> : row.status === 'pending' && <span>QR pass available after approval</span>}</div></article>)}</div>
           )}
         </div>
       )}
 
+      {tab === 'attendance' && isLead && <BootcampAttendance onAttendanceChange={onReload} />}
+
       {tab === 'attendance' && isLead && (
-        <div className="bootcamp-table-wrap"><table className="bootcamp-table"><thead><tr><th>Student</th><th>Bootcamp</th><th>Attendance</th><th>Participation</th><th>Remarks</th><th>Eligible</th></tr></thead><tbody>
+        <div className="bootcamp-table-wrap"><h3 className="attendance-overall-heading">Overall attendance &amp; certificate eligibility</h3><table className="bootcamp-table"><thead><tr><th>Student</th><th>Bootcamp</th><th>Attendance</th><th>Participation</th><th>Remarks</th><th>Eligible</th></tr></thead><tbody>
           {registrations.map((row) => <tr key={row.id}><td><strong>{row.user.full_name}</strong></td><td>{row.bootcamp.title}</td><td><select value={row.attendance_status} onChange={(event) => updateRegistration(row, { attendance_status: event.target.value })}><option value="not_marked">Not marked</option><option value="present">Present</option><option value="absent">Absent</option></select></td><td><input defaultValue={row.participation_status} onBlur={(event) => { if (event.target.value !== row.participation_status) updateRegistration(row, { participation_status: event.target.value }) }} /></td><td><input defaultValue={row.remarks} onBlur={(event) => { if (event.target.value !== row.remarks) updateRegistration(row, { remarks: event.target.value }) }} /></td><td><span className={row.certificate_eligible ? 'bootcamp-eligible' : ''}>{row.certificate_eligible ? 'Eligible' : 'Not eligible'}</span></td></tr>)}
         </tbody></table></div>
       )}
@@ -340,6 +346,8 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
           onReload={onReload}
         />
       )}
+
+      {passFor && <BootcampQrPass registrationId={passFor} onClose={() => setPassFor(null)} />}
 
       {registerFor && (
         <div className="bootcamp-modal-backdrop" role="presentation" onMouseDown={() => setRegisterFor(null)}>

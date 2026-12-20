@@ -810,3 +810,11 @@ from .course_models import (  # noqa: E402,F401
     CourseTest,
     CourseTestAttempt,
 )
+
+# QR attendance for bootcamps lives in its own file, registered the same way.
+from .attendance_models import (  # noqa: E402,F401
+    BootcampAttendance,
+    BootcampAttendanceCredential,
+    BootcampAttendanceLog,
+    BootcampAttendanceSession,
+)
