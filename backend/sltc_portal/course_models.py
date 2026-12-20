@@ -95,8 +95,8 @@ class CourseClassSlot(models.Model):
     class Meta:
         ordering = ["day_of_week", "starts_at", "id"]
         constraints = [
-            models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="course_slot_end_after_start"),
-            models.CheckConstraint(condition=Q(day_of_week__lte=6), name="course_slot_valid_day"),
+            models.CheckConstraint(check=Q(ends_at__gt=F("starts_at")), name="course_slot_end_after_start"),
+            models.CheckConstraint(check=Q(day_of_week__lte=6), name="course_slot_valid_day"),
         ]
 
 
@@ -161,8 +161,8 @@ class CourseTest(models.Model):
     class Meta:
         ordering = ["opens_at", "id"]
         constraints = [
-            models.CheckConstraint(condition=Q(closes_at__gt=F("opens_at")), name="course_test_closes_after_opens"),
-            models.CheckConstraint(condition=Q(duration_minutes__gte=1), name="course_test_duration_positive"),
+            models.CheckConstraint(check=Q(closes_at__gt=F("opens_at")), name="course_test_closes_after_opens"),
+            models.CheckConstraint(check=Q(duration_minutes__gte=1), name="course_test_duration_positive"),
         ]
 
     @property
@@ -216,9 +216,9 @@ class CourseTask(models.Model):
     class Meta:
         ordering = ["due_at", "id"]
         constraints = [
-            models.CheckConstraint(condition=Q(max_score__gte=1), name="course_task_max_score_positive"),
+            models.CheckConstraint(check=Q(max_score__gte=1), name="course_task_max_score_positive"),
             models.CheckConstraint(
-                condition=Q(max_files__gte=1) & Q(max_files__lte=10), name="course_task_max_files_range"
+                check=Q(max_files__gte=1) & Q(max_files__lte=10), name="course_task_max_files_range"
             ),
         ]
 
@@ -291,9 +291,9 @@ class CourseFeedback(models.Model):
         ordering = ["-updated_at"]
         constraints = [
             models.UniqueConstraint(fields=["course", "student"], name="unique_course_feedback"),
-            models.CheckConstraint(condition=Q(rating__gte=1) & Q(rating__lte=5), name="course_feedback_rating_range"),
+            models.CheckConstraint(check=Q(rating__gte=1) & Q(rating__lte=5), name="course_feedback_rating_range"),
             models.CheckConstraint(
-                condition=Q(instructor_rating__gte=1) & Q(instructor_rating__lte=5),
+                check=Q(instructor_rating__gte=1) & Q(instructor_rating__lte=5),
                 name="course_feedback_instructor_rating_range",
             ),
         ]

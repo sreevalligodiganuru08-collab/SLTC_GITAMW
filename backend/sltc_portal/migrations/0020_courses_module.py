@@ -300,11 +300,11 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='courseclassslot',
-            constraint=models.CheckConstraint(condition=models.Q(('ends_at__gt', models.F('starts_at'))), name='course_slot_end_after_start'),
+            constraint=models.CheckConstraint(check=models.Q(('ends_at__gt', models.F('starts_at'))), name='course_slot_end_after_start'),
         ),
         migrations.AddConstraint(
             model_name='courseclassslot',
-            constraint=models.CheckConstraint(condition=models.Q(('day_of_week__lte', 6)), name='course_slot_valid_day'),
+            constraint=models.CheckConstraint(check=models.Q(('day_of_week__lte', 6)), name='course_slot_valid_day'),
         ),
         migrations.AddConstraint(
             model_name='coursefeedback',
@@ -312,11 +312,11 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='coursefeedback',
-            constraint=models.CheckConstraint(condition=models.Q(('rating__gte', 1), ('rating__lte', 5)), name='course_feedback_rating_range'),
+            constraint=models.CheckConstraint(check=models.Q(('rating__gte', 1), ('rating__lte', 5)), name='course_feedback_rating_range'),
         ),
         migrations.AddConstraint(
             model_name='coursefeedback',
-            constraint=models.CheckConstraint(condition=models.Q(('instructor_rating__gte', 1), ('instructor_rating__lte', 5)), name='course_feedback_instructor_rating_range'),
+            constraint=models.CheckConstraint(check=models.Q(('instructor_rating__gte', 1), ('instructor_rating__lte', 5)), name='course_feedback_instructor_rating_range'),
         ),
         migrations.AddConstraint(
             model_name='coursemodulecompletion',
@@ -324,11 +324,11 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='coursetask',
-            constraint=models.CheckConstraint(condition=models.Q(('max_score__gte', 1)), name='course_task_max_score_positive'),
+            constraint=models.CheckConstraint(check=models.Q(('max_score__gte', 1)), name='course_task_max_score_positive'),
         ),
         migrations.AddConstraint(
             model_name='coursetask',
-            constraint=models.CheckConstraint(condition=models.Q(('max_files__gte', 1), ('max_files__lte', 10)), name='course_task_max_files_range'),
+            constraint=models.CheckConstraint(check=models.Q(('max_files__gte', 1), ('max_files__lte', 10)), name='course_task_max_files_range'),
         ),
         migrations.AddConstraint(
             model_name='coursetasksubmission',
@@ -336,11 +336,11 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='coursetest',
-            constraint=models.CheckConstraint(condition=models.Q(('closes_at__gt', models.F('opens_at'))), name='course_test_closes_after_opens'),
+            constraint=models.CheckConstraint(check=models.Q(('closes_at__gt', models.F('opens_at'))), name='course_test_closes_after_opens'),
         ),
         migrations.AddConstraint(
             model_name='coursetest',
-            constraint=models.CheckConstraint(condition=models.Q(('duration_minutes__gte', 1)), name='course_test_duration_positive'),
+            constraint=models.CheckConstraint(check=models.Q(('duration_minutes__gte', 1)), name='course_test_duration_positive'),
         ),
         migrations.AddConstraint(
             model_name='coursetestattempt',
