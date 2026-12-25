@@ -16,6 +16,11 @@ class JSONTextField(models.TextField):
         except (TypeError, ValueError):
             return value
 
+    def value_to_string(self, obj):
+        # Used by Django serializers (dumpdata). TextField's default is str(), which writes
+        # Python repr such as {'a': True}; always write real JSON so loaddata reads it back.
+        return json.dumps(self.value_from_object(obj), cls=DjangoJSONEncoder, ensure_ascii=False)
+
     def get_prep_value(self, value):
         if value is None:
             return None

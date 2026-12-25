@@ -1,0 +1,35 @@
+/* "Customize certificate" signature options (SignatoryPicker) and the
+   multi-signature footer of certificate previews. */
+.signatory-picker { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 14px; border: 1px solid rgba(16,42,82,.12); border-radius: 10px; background: #fffefa; }
+.signatory-picker legend { padding: 0 6px; color: #102a52; font-size: 13px; font-weight: 800; }
+.signatory-picker > p { margin: 0; color: #68758a; font-size: 12px; line-height: 1.5; }
+.signatory-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.signatory-choice { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border: 1px solid rgba(16,42,82,.14); border-radius: 8px; background: #fff; color: #102a52; cursor: pointer; }
+.signatory-choice input { width: 16px; height: 16px; flex: 0 0 16px; margin: 2px 0 0; accent-color: #102a52; }
+.signatory-choice span { display: grid; gap: 2px; min-width: 0; }
+.signatory-choice strong { font-size: 12.5px; }
+.signatory-choice small { color: #68758a; font-size: 11px; }
+.signatory-choice.is-on { border-color: #c99a35; background: #fff9ea; box-shadow: inset 0 0 0 1px #c99a35; }
+.signatory-choice.is-disabled { opacity: .5; cursor: not-allowed; }
+.signatory-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.signatory-card { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 10px 12px; border: 1px solid rgba(16,42,82,.12); border-left: 3px solid #c99a35; border-radius: 8px; background: #fff; }
+.signatory-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.signatory-card-head strong { display: inline-flex; align-items: center; gap: 6px; color: #102a52; font-size: 12.5px; }
+.signatory-card label { display: grid; gap: 4px; color: #102a52; font-size: 11.5px; font-weight: 700; }
+.signatory-card label input:not([type=file]) { width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid rgba(16,42,82,.18); border-radius: 7px; font: inherit; font-weight: 400; }
+.signatory-optional, .signatory-required { font-weight: 600; font-size: 10.5px; color: #68758a; }
+.signatory-required { color: #a35b00; }
+.signatory-remove, .signatory-ready button { display: grid; width: 26px; height: 26px; flex: 0 0 26px; place-items: center; border: 1px solid rgba(16,42,82,.12); border-radius: 7px; color: #102a52; background: #fff; cursor: pointer; }
+label.signatory-upload { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px; border: 1px dashed rgba(16,42,82,.3); border-radius: 8px; color: #102a52; background: #f8f5ec; font-size: 11.5px; cursor: pointer; }
+label.signatory-upload:hover { border-color: #c99a35; }
+label.signatory-upload.is-busy { cursor: progress; opacity: .7; }
+label.signatory-upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.signatory-ready { display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border: 1px solid rgba(16,42,82,.1); border-radius: 8px; background: #fffefa; }
+.signatory-ready img { display: block; width: 100%; max-width: 170px; height: 40px; object-fit: contain; object-position: left center; }
+
+.certificate-footer.certificate-footer-signatories { bottom: 7%; grid-template-columns: repeat(var(--signatories, 2), minmax(0, 1fr)); gap: 3%; }
+.certificate-footer-signatories .certificate-signature { text-align: center; justify-items: center; }
+.certificate-footer-signatories .certificate-signature strong, .certificate-footer-signatories .certificate-signature span { max-width: 100%; }
+.certificate-footer-id { position: absolute; right: 4%; bottom: 2.2%; left: 4%; margin: 0; color: #102a52; font-size: clamp(6px, .8cqw, 9px); font-weight: 700; text-align: center; }
+.course-certificate-customize { display: grid; gap: 8px; margin-top: 12px; }
+.event-certificate-custom-fields .signatory-picker { grid-column: 1 / -1; }

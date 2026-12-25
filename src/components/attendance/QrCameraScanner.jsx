@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { CameraOff } from 'lucide-react'
+import '../../attendance.css'
 
 function describeCameraError(error) {
   const name = error?.name || ''
@@ -29,7 +30,7 @@ export function cameraUnavailableReason() {
 
 // Mounting this component turns the camera on; unmounting always turns it off.
 // The parent renders at most one scanner, so only one camera session can exist.
-export default function QrCameraScanner({ onDecode }) {
+export default function QrCameraScanner({ onDecode, hint = 'Hold the QR code inside the frame.' }) {
   const regionId = `sltc-qr-region-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const onDecodeRef = useRef(onDecode)
   const [state, setState] = useState('starting')
@@ -105,7 +106,7 @@ export default function QrCameraScanner({ onDecode }) {
     <div className="attendance-scanner">
       <div id={regionId} className="attendance-scanner-region" />
       {state === 'starting' && <p className="attendance-scanner-hint">Starting camera… allow camera access if your browser asks.</p>}
-      {state === 'scanning' && <p className="attendance-scanner-hint">Hold the participant&apos;s QR pass inside the frame.</p>}
+      {state === 'scanning' && <p className="attendance-scanner-hint">{hint}</p>}
       {state === 'error' && <p className="attendance-scanner-error" role="alert"><CameraOff size={16} /> {error}</p>}
     </div>
   )

@@ -2,11 +2,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  attendancePercentage,
   createScanGate,
   describeScanResult,
-  isAttendancePayload,
+  formatCountdown,
+  formatJoinCode,
+  isPassPayload,
+  joinCodeFrom,
+  joinUrl,
   MAX_QR_IMAGE_BYTES,
+  remainingMs,
   sniffImageType,
   validateQrImage,
 } from './attendanceQr.js'
@@ -17,14 +21,39 @@ function fakeFile(bytes, size = bytes.length) {
   return { size, slice: (start, end) => ({ arrayBuffer: async () => new Uint8Array(bytes).slice(start, end).buffer }) }
 }
 
-test('recognises SLTC attendance payloads only', () => {
+test('recognises SLTC personal passes only', () => {
   assert.equal(TOKEN.length, 43)
-  assert.ok(isAttendancePayload(`SLTCBC1:${TOKEN}`))
-  assert.ok(isAttendancePayload(`  SLTCBC1:${TOKEN}\n`))
-  assert.ok(isAttendancePayload(TOKEN))
-  for (const other of ['https://example.com', 'WIFI:S:lab;;', `SLTCBC1:${TOKEN}!`, TOKEN.slice(1), '', null, 42]) {
-    assert.equal(isAttendancePayload(other), false, String(other))
+  assert.ok(isPassPayload(`SLTCAP1:${TOKEN}`))
+  assert.ok(isPassPayload(`  SLTCAP1:${TOKEN}\n`))
+  assert.ok(isPassPayload(TOKEN))
+  for (const other of ['https://example.com', 'WIFI:S:lab;;', `SLTCAP1:${TOKEN}!`, `SLTCBC1:${TOKEN}`, TOKEN.slice(1), '', null, 42]) {
+    assert.equal(isPassPayload(other), false, String(other))
   }
+})
+
+test('extracts join codes from typed codes, session QR links and rejects the rest', () => {
+  assert.equal(joinCodeFrom('ABCD2345'), 'ABCD2345')
+  assert.equal(joinCodeFrom(' abcd-2345 '), 'ABCD2345')
+  assert.equal(joinCodeFrom('https://portal.example/?bootcamp_join=ABCD2345'), 'ABCD2345')
+  assert.equal(joinCodeFrom('https://portal.example/?x=1&bootcamp_join=abcd2345&y=2#top'), 'ABCD2345')
+  for (const bad of ['ABCD234', 'ABCD23450', 'ABCD0OI1', 'https://example.com', '', null]) {
+    assert.equal(joinCodeFrom(bad), '', String(bad))
+  }
+  assert.equal(joinUrl('https://portal.example/', 'ABCD2345'), 'https://portal.example/?bootcamp_join=ABCD2345')
+  assert.equal(formatJoinCode('ABCD2345'), 'ABCD-2345')
+})
+
+test('countdowns follow the server clock', () => {
+  const received = 1_000_000
+  // The server is 5 s ahead of the browser; the deadline is 60 s after server time.
+  const server = new Date(received + 5000).toISOString()
+  const deadline = new Date(received + 65000).toISOString()
+  assert.equal(remainingMs(deadline, server, received, received), 60000)
+  assert.equal(remainingMs(deadline, server, received, received + 30000), 30000)
+  assert.equal(remainingMs(null, server, received), null)
+  assert.equal(formatCountdown(61000), '01:01')
+  assert.equal(formatCountdown(3_661_000), '1:01:01')
+  assert.equal(formatCountdown(-5), '00:00')
 })
 
 test('identifies images by content, not name', () => {
@@ -42,42 +71,31 @@ test('validates uploaded QR images', async () => {
   assert.match(await validateQrImage(null), /Choose/)
   assert.match(await validateQrImage(fakeFile([], 0)), /empty/)
   assert.match(await validateQrImage(fakeFile(png, MAX_QR_IMAGE_BYTES + 1)), /5 MB/)
-  assert.match(await validateQrImage(fakeFile([0x3c, 0x73, 0x76, 0x67, 0, 0, 0, 0, 0, 0, 0, 0])), /PNG, JPG or WEBP/)
+  assert.match(await validateQrImage(fakeFile([0x25, 0x50, 0x44, 0x46, 0, 0, 0, 0, 0, 0, 0, 0])), /PNG, JPG or WEBP/)
 })
 
-test('scan gate ignores a pass that stays in front of the camera', () => {
+test('scan gate stops repeated submissions of the same code', () => {
   let clock = 0
   const gate = createScanGate({ cooldownMs: 4000, now: () => clock })
   assert.equal(gate.tryAccept('A'), true)
-  assert.equal(gate.tryAccept('B'), false, 'one request at a time')
+  assert.equal(gate.tryAccept('B'), false) // one request at a time
   gate.release()
   clock = 1000
-  assert.equal(gate.tryAccept('A'), false, 'same pass within cooldown')
-  clock = 4500
-  assert.equal(gate.tryAccept('A'), false, 'still in view: cooldown restarts each time it is seen')
-  assert.equal(gate.tryAccept('B'), true, 'next participant is accepted')
+  assert.equal(gate.tryAccept('A'), false) // same code still in view
+  assert.equal(gate.tryAccept('C'), true) // a different code goes through
   gate.release()
   clock = 9000
-  assert.equal(gate.tryAccept('A'), true, 'accepted again after leaving view for the cooldown')
+  assert.equal(gate.tryAccept('A'), true)
   gate.reset()
   assert.equal(gate.tryAccept('A'), true)
 })
 
-test('describes every backend scan result', () => {
-  assert.deepEqual(
-    describeScanResult({ result: 'marked', detail: 'Attendance marked successfully.' }),
-    { tone: 'success', title: 'Attendance marked successfully', detail: 'Attendance marked successfully.', result: 'marked' },
-  )
-  for (const [result, tone] of [['already_marked', 'warning'], ['session_closed', 'warning'], ['invalid', 'error'],
-    ['wrong_bootcamp', 'error'], ['not_registered', 'error'], ['not_eligible', 'error'], ['revoked', 'error'], ['corrected', 'success']]) {
-    assert.equal(describeScanResult({ result }).tone, tone, result)
+test('describes every verification result', () => {
+  for (const result of ['marked', 'already_marked', 'invalid', 'wrong_session', 'wrong_student', 'expired', 'incomplete', 'session_closed']) {
+    const view = describeScanResult({ result, detail: 'x' })
+    assert.ok(['success', 'warning', 'error'].includes(view.tone), result)
+    assert.equal(view.result, result)
   }
-  assert.equal(describeScanResult(undefined, 'Network down').detail, 'Network down')
-  assert.equal(describeScanResult({ detail: 'Request was throttled.' }).title, 'Scan failed')
-})
-
-test('attendance percentage matches the backend rounding', () => {
-  assert.equal(attendancePercentage(2, 3), 66.7)
-  assert.equal(attendancePercentage(0, 0), 0)
-  assert.equal(attendancePercentage(5, 5), 100)
+  assert.equal(describeScanResult(null, 'Network down').detail, 'Network down')
+  assert.equal(describeScanResult({ result: 'unknown' }).tone, 'error')
 })

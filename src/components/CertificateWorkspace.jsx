@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Award, ChevronLeft, ChevronRight, Download, Eye, FileCheck2, Printer, RotateCcw, Search, Send, Trash2, X } from 'lucide-react'
 import { portalApi } from '../lib/portalApi.js'
+import { SIGNATORY_ROLES, defaultSignatories, previewSignatories, signatoriesPayload, signatoryProblem } from '../lib/certificateSignatories.js'
+import SignatoryPicker, { SignatoryFooter } from './certificates/SignatoryPicker.jsx'
 
 const CERTIFICATE_COLLEGE = 'Gouthami Institute of Technology and Management for Women ( Autonomous )'
 const EMPTY_CERTIFICATES = []
@@ -63,6 +65,8 @@ function CertificatePreview({ certificate, templateId }) {
   const template = templateId || certificate.template || 'classic-gold'
   const certificateMessage = (certificate.description || 'is hereby recognized for successfully participating in')
     .trim().replace(/[.!?]+$/, '')
+  // Certificates customised with chosen signatures print them in one row.
+  const signatureRows = (certificate.signatories || []).map((row) => ({ ...row, name: row.name || SIGNATORY_ROLES[row.role]?.label || row.role }))
   return (
     <div className={`certificate-sheet certificate-${template}`}>
       <div className="certificate-border" />
@@ -89,6 +93,9 @@ function CertificatePreview({ certificate, templateId }) {
               : ''}
           </p>}
         </div>
+        {signatureRows.length ? (
+          <SignatoryFooter rows={signatureRows} idLine={[certificate.team_id && `Team ID: ${certificate.team_id}`, certificate.certificate_id || 'SLTC-CERTIFICATE-ID', `Issue date: ${certificateDate(certificate.issue_date)}`].filter(Boolean).join('  ·  ')} />
+        ) : (
         <div className="certificate-footer">
           <div className="certificate-signature">
             <i aria-hidden="true">{certificate.community_lead_signature_data && <img src={certificate.community_lead_signature_data} alt="" />}</i>
@@ -106,15 +113,19 @@ function CertificatePreview({ certificate, templateId }) {
             <span>{certificate.second_signatory_designation || 'Community Member'}</span>
           </div>
         </div>
+        )}
       </div>
     </div>
   )
 }
 
-export default function CertificateWorkspace({ isLead, students = [], initialCertificates = EMPTY_CERTIFICATES, onReload }) {
+// `eventScope` (optional) ties the studio to one event, e.g. a bootcamp:
+// { payload: { bootcamp_id }, query: '?bootcamp=3', eventName, lockRecipients }. The server
+// then accepts only that event's eligible students and skips anyone already certified.
+export default function CertificateWorkspace({ isLead, students = [], initialCertificates = EMPTY_CERTIFICATES, onReload, eventScope = null }) {
   const [certificates, setCertificates] = useState(initialCertificates)
   const [view, setView] = useState(isLead ? 'dashboard' : 'student')
-  const [form, setForm] = useState(initialForm)
+  const [form, setForm] = useState(() => (eventScope?.eventName ? { ...initialForm, event_name: eventScope.eventName } : initialForm))
   const [selectedStudents, setSelectedStudents] = useState([])
   const [manualRecipients, setManualRecipients] = useState([])
   const [manualDraft, setManualDraft] = useState({ name: '', recipient_id: '', department: '', college: CERTIFICATE_COLLEGE })
@@ -127,6 +138,8 @@ export default function CertificateWorkspace({ isLead, students = [], initialCer
   const [notice, setNotice] = useState('')
   const [previewIndex, setPreviewIndex] = useState(0)
   const [generated, setGenerated] = useState([])
+  const [signatories, setSignatories] = useState(() => defaultSignatories())
+  const [signatureUploading, setSignatureUploading] = useState(false)
 
   useEffect(() => {
     setCertificates(initialCertificates)
@@ -154,7 +167,7 @@ export default function CertificateWorkspace({ isLead, students = [], initialCer
   }), [certificates, recordFilter, recordSearch])
 
   const reload = async () => {
-    const result = await portalApi('/api/certificates/')
+    const result = await portalApi(`/api/certificates/${eventScope?.query || ''}`)
     setCertificates(result)
     onReload?.()
   }
@@ -165,13 +178,19 @@ export default function CertificateWorkspace({ isLead, students = [], initialCer
     if (!form.event_name.trim()) return setError('Event name is required.')
     if (!form.title.trim()) return setError('Certificate title is required.')
     if (!recipients.length) return setError('Select or enter at least one recipient.')
-    if (!form.signatory_name.trim()) return setError('Authorized signatory name is required.')
+    const signatureProblem = signatoryProblem(signatories)
+    if (signatureProblem) return setError(signatureProblem)
     setBusy(true)
     try {
       const result = await portalApi('/api/certificates/', {
         method: 'POST',
-        body: JSON.stringify({ ...form, recipients }),
+        body: JSON.stringify({ ...form, ...(eventScope?.payload || {}), recipients, signatories: signatoriesPayload(signatories) }),
       })
+      if (!result.length) {
+        setNotice('Every selected student already has a certificate for this event, so none were generated.')
+        await reload()
+        return
+      }
       setGenerated(result)
       setPreviewIndex(0)
       setView('review')
@@ -254,7 +273,7 @@ export default function CertificateWorkspace({ isLead, students = [], initialCer
   }
 
   if (view === 'studio') {
-    const preview = { ...form, recipient_name: recipients[0]?.name || 'Student Name', college: CERTIFICATE_COLLEGE }
+    const preview = { ...form, recipient_name: recipients[0]?.name || 'Student Name', college: CERTIFICATE_COLLEGE, signatories: previewSignatories(signatories) }
     return (
       <section className="certificate-workspace">
         <div className="certificate-section-heading"><div><span className="portal-kicker">CERTIFICATE STUDIO</span><h2>Create a new certificate</h2></div><button className="portal-secondary-button" onClick={() => setView('dashboard')}><X size={15} /> Close</button></div>
@@ -273,13 +292,13 @@ export default function CertificateWorkspace({ isLead, students = [], initialCer
               <label className="certificate-wide">Certificate description<textarea rows={3} value={form.description} onChange={(event) => update('description', event.target.value)} /></label>
               <label className="certificate-wide">Achievement statement<textarea rows={2} value={form.achievement_statement} onChange={(event) => update('achievement_statement', event.target.value)} /></label>
             </div></details>
-            <details open><summary>3. Recipients</summary><div className="certificate-recipient-tabs"><button className={recipientMode === 'registered' ? 'active' : ''} onClick={() => setRecipientMode('registered')}>Registered students</button><button className={recipientMode === 'manual' ? 'active' : ''} onClick={() => setRecipientMode('manual')}>Manual entry</button></div>
+            <details open><summary>3. Recipients</summary>{eventScope?.lockRecipients ? <p className="certificate-selected-count">Only students eligible for this event are listed.</p> : <div className="certificate-recipient-tabs"><button className={recipientMode === 'registered' ? 'active' : ''} onClick={() => setRecipientMode('registered')}>Registered students</button><button className={recipientMode === 'manual' ? 'active' : ''} onClick={() => setRecipientMode('manual')}>Manual entry</button></div>}
               {recipientMode === 'registered' ? <div className="certificate-recipient-picker"><div className="certificate-search"><Search size={15} /><input placeholder="Search name or student ID" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} /></div>{filteredStudents.map((student) => <label key={student.id}><input type="checkbox" checked={selectedStudents.includes(student.id)} onChange={(event) => setSelectedStudents((current) => event.target.checked ? [...current, student.id] : current.filter((id) => id !== student.id))} /><span><strong>{student.full_name}</strong><small>{student.username} · {student.email}</small></span></label>)}</div> : <div className="certificate-manual"><div className="certificate-form-grid"><label>Full name<input value={manualDraft.name} onChange={(event) => setManualDraft({ ...manualDraft, name: event.target.value })} /></label><label>Student ID<input value={manualDraft.recipient_id} onChange={(event) => setManualDraft({ ...manualDraft, recipient_id: event.target.value })} /></label><label>Department<input value={manualDraft.department} onChange={(event) => setManualDraft({ ...manualDraft, department: event.target.value })} /></label><label>College<input value={CERTIFICATE_COLLEGE} readOnly /></label></div><button type="button" className="portal-secondary-button" onClick={() => { if (!manualDraft.name.trim()) return setError('Recipient name is required.'); setManualRecipients((current) => [...current, { ...manualDraft, college: CERTIFICATE_COLLEGE }]); setManualDraft({ name: '', recipient_id: '', department: '', college: CERTIFICATE_COLLEGE }) }}>+ Add recipient</button><div className="certificate-selected-list">{manualRecipients.map((recipient, index) => <span key={`${recipient.name}-${index}`}>{recipient.name}<button type="button" onClick={() => setManualRecipients((current) => current.filter((_, at) => at !== index))}><X size={12} /></button></span>)}</div></div>}
               {recipients.length > 0 && <p className="certificate-selected-count">{recipients.length} recipient{recipients.length === 1 ? '' : 's'} selected</p>}
             </details>
-            <details open><summary>4. Authorization</summary><div className="certificate-form-grid"><label>Authorized signatory name<input value={form.signatory_name} onChange={(event) => update('signatory_name', event.target.value)} /></label><label>Designation<input value={form.signatory_designation} onChange={(event) => update('signatory_designation', event.target.value)} /></label><label>Second signatory (optional)<input value={form.second_signatory_name} onChange={(event) => update('second_signatory_name', event.target.value)} /></label><label>Second designation<input value={form.second_signatory_designation} onChange={(event) => update('second_signatory_designation', event.target.value)} /></label></div></details>
+            <details open><summary>4. Customize certificate</summary><SignatoryPicker value={signatories} onChange={setSignatories} onUploadingChange={setSignatureUploading} /></details>
             {error && <p className="portal-error">{error}</p>}
-            <button type="button" className="portal-primary-button certificate-generate" disabled={busy} onClick={generate}>{busy ? 'Generating…' : 'Generate Certificates'}</button>
+            <button type="button" className="portal-primary-button certificate-generate" disabled={busy || signatureUploading} onClick={generate}>{busy ? 'Generating…' : 'Generate Certificates'}</button>
           </div>
           <aside className="certificate-preview-panel"><div className="certificate-preview-heading"><div><span className="portal-kicker">LIVE PREVIEW</span><strong>{templates.find((template) => template.id === form.template)?.name}</strong></div><div><button onClick={() => update('template', templates[(templates.findIndex((template) => template.id === form.template) - 1 + templates.length) % templates.length].id)}><ChevronLeft size={16} /></button><button onClick={() => update('template', templates[(templates.findIndex((template) => template.id === form.template) + 1) % templates.length].id)}><ChevronRight size={16} /></button></div></div><CertificatePreview certificate={preview} templateId={form.template} /></aside>
         </div>

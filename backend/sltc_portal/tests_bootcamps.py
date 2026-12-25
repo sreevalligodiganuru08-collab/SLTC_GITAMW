@@ -1,7 +1,8 @@
 """API tests for the Bootcamps module (lead management and student workflows)."""
 
 from datetime import timedelta
-from tempfile import TemporaryDirectory
+import shutil
+from tempfile import mkdtemp
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -89,11 +90,27 @@ class BootcampApiTests(TestCase):
         for key in ("topics", "agenda", "eligible_departments", "eligible_years"):
             form[key] = payload[key]
         form["banner"] = SimpleUploadedFile("banner.png", b"\x89PNG\r\n\x1a\nbanner", content_type="image/png")
-        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+        # Windows keeps a served file locked until the response is garbage collected, so the
+        # temporary media folder is removed without failing on such files.
+        media_root = mkdtemp()
+        self.addCleanup(shutil.rmtree, media_root, True)
+        with override_settings(MEDIA_ROOT=media_root):
             created = self.lead_client.post("/api/bootcamps/", form, format="multipart")
-        self.assertEqual(created.status_code, 201, created.data)
+            self.assertEqual(created.status_code, 201, created.data)
+            poster = self.student_client.get("/api/bootcamps/{}/banner/".format(created.data["id"]))
+            self.assertEqual(poster.status_code, 200)
+            self.assertEqual(poster["Content-Type"], "image/png")
+            self.assertEqual(b"".join(poster.streaming_content), b"\x89PNG\r\n\x1a\nbanner")
+            self.assertIn(self.client.get("/api/bootcamps/{}/banner/".format(created.data["id"])).status_code, (401, 403))
+            Bootcamp.objects.filter(pk=created.data["id"]).update(is_published=False)
+            self.assertEqual(self.student_client.get("/api/bootcamps/{}/banner/".format(created.data["id"])).status_code, 404)
+            self.assertEqual(self.lead_client.get("/api/bootcamps/{}/banner/".format(created.data["id"])).status_code, 200)
+            bad = dict(form, banner=SimpleUploadedFile("poster.gif", b"GIF89a", content_type="image/gif"))
+            self.assertEqual(self.lead_client.post("/api/bootcamps/", bad, format="multipart").status_code, 400)
         self.assertEqual(created.data["topics"], ["React", "Django"])
-        self.assertTrue(created.data["banner"])
+        # The poster is private media, served through the bootcamp banner endpoint.
+        self.assertNotIn("banner", created.data)
+        self.assertTrue(created.data["banner_download"].startswith("/api/bootcamps/{}/banner/".format(created.data["id"])))
 
     def test_registration_eligibility_duplicates_review_and_capacity(self):
         bootcamp_id = self.lead_client.post("/api/bootcamps/", self.bootcamp_payload(), format="json").data["id"]
@@ -138,7 +155,8 @@ class BootcampApiTests(TestCase):
         )
         self.assertEqual(approved.status_code, 200, approved.data)
         self.assertEqual(approved.data["status"], "approved")
-        self.assertTrue(approved.data["certificate_eligible"])
+        # Certificate eligibility now comes only from verified session attendance.
+        self.assertFalse(approved.data["certificate_eligible"])
 
         _, other_client = self.make_user("secondstudent", User.Role.STUDENT)
         full = other_client.post(register_url, self.registration_payload(), format="json")

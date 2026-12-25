@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Award, CircleCheck, Circle, Download, Trash2 } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
+import { COURSE_SIGNATORY_ROLES, defaultSignatories, signatoriesPayload, signatoryProblem } from '../../lib/certificateSignatories.js'
+import SignatoryPicker from '../certificates/SignatoryPicker.jsx'
 import { EmptyPanel, ProgressBar, cohortLabel, dayLabel, jsonBody, percentLabel, useCourseAction, useCourseData } from './courseUtils.jsx'
 
 const CERT_TONES = { draft: 'tone-gold', published: 'tone-green', revoked: 'tone-red' }
@@ -72,14 +74,12 @@ function LeadCertificates({ course, notify }) {
   const [selected, setSelected] = useState([])
   const [form, setForm] = useState(() => ({
     issue_date: todayInput(),
-    signatory_name: course.instructor_detail?.full_name || '',
-    signatory_designation: 'Course Instructor',
-    second_signatory_name: 'Team SLTC',
-    second_signatory_designation: 'Student-Led Tech Community',
     achievement_statement: '',
     publish: true,
   }))
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }))
+  const [signatories, setSignatories] = useState(() => defaultSignatories(COURSE_SIGNATORY_ROLES, { course_instructor: course.instructor_detail?.full_name || '' }))
+  const [signatureUploading, setSignatureUploading] = useState(false)
 
   const activeByStudent = useMemo(() => {
     const map = {}
@@ -100,9 +100,11 @@ function LeadCertificates({ course, notify }) {
   const generate = async (event) => {
     event.preventDefault()
     if (!selected.length) { notify.error('Select at least one learner.'); return }
+    const signatureProblem = signatoryProblem(signatories)
+    if (signatureProblem) { notify.error(signatureProblem); return }
     const action = form.publish ? 'generate and issue' : 'generate draft'
     if (!window.confirm(`${action[0].toUpperCase()}${action.slice(1)} certificates for ${selected.length} learner${selected.length === 1 ? '' : 's'}? They will also be marked as completed.`)) return
-    const result = await run(() => portalApi(`/api/courses/${course.id}/certificates/`, { method: 'POST', ...jsonBody({ ...form, user_ids: selected }) }))
+    const result = await run(() => portalApi(`/api/courses/${course.id}/certificates/`, { method: 'POST', ...jsonBody({ ...form, user_ids: selected, signatories: signatoriesPayload(signatories) }) }))
     if (!result.ok) return
     const { created, skipped } = result.result
     notify.success(`${created.length} certificate${created.length === 1 ? '' : 's'} ${form.publish ? 'issued' : 'created as drafts'}.${skipped.length ? ` Skipped ${skipped.join(', ')} (already has one).` : ''}`)
@@ -163,15 +165,15 @@ function LeadCertificates({ course, notify }) {
             </div>
             <div className="course-form-grid course-form-grid-3">
               <label>Issue date<input type="date" required value={form.issue_date} onChange={(event) => update('issue_date', event.target.value)} /></label>
-              <label>Signatory name<input maxLength={160} value={form.signatory_name} onChange={(event) => update('signatory_name', event.target.value)} placeholder="Course instructor" /></label>
-              <label>Signatory designation<input maxLength={160} value={form.signatory_designation} onChange={(event) => update('signatory_designation', event.target.value)} /></label>
-              <label>Second signatory<input maxLength={160} value={form.second_signatory_name} onChange={(event) => update('second_signatory_name', event.target.value)} /></label>
-              <label>Second designation<input maxLength={160} value={form.second_signatory_designation} onChange={(event) => update('second_signatory_designation', event.target.value)} /></label>
               <label>Achievement line <span className="course-field-hint">Optional</span><input maxLength={300} value={form.achievement_statement} onChange={(event) => update('achievement_statement', event.target.value)} placeholder="e.g. with distinction" /></label>
+            </div>
+            <div className="course-certificate-customize">
+              <span className="portal-kicker">CUSTOMIZE CERTIFICATE</span>
+              <SignatoryPicker value={signatories} onChange={setSignatories} roles={COURSE_SIGNATORY_ROLES} onUploadingChange={setSignatureUploading} />
             </div>
             <div className="course-generate-bar">
               <label className="course-check"><input type="checkbox" checked={form.publish} onChange={(event) => update('publish', event.target.checked)} /> Issue immediately (students can download right away)</label>
-              <button type="submit" className="portal-primary-button" disabled={busy || !selected.length}><Award size={15} /> {form.publish ? 'Generate & issue' : 'Generate drafts'}{selected.length ? ` (${selected.length})` : ''}</button>
+              <button type="submit" className="portal-primary-button" disabled={busy || signatureUploading || !selected.length}><Award size={15} /> {form.publish ? 'Generate & issue' : 'Generate drafts'}{selected.length ? ` (${selected.length})` : ''}</button>
             </div>
           </>
         )}

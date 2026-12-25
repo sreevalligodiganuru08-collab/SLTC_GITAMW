@@ -206,16 +206,37 @@ class BootcampSerializer(EventScheduleMixin, ManagedFieldsMixin, serializers.Mod
     agenda = serializers.ListField(child=serializers.CharField(), required=False, default=list)
     eligible_departments = serializers.ListField(child=serializers.CharField(), required=False, default=list)
     eligible_years = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    # The poster file itself is private; it is shown through /api/bootcamps/<id>/banner/.
+    banner = serializers.FileField(write_only=True, required=False, allow_null=True)
+    banner_download = serializers.SerializerMethodField()
+    approved_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Bootcamp
         fields = [
             "id", "title", "short_description", "description", "starts_at", "ends_at",
-            "registration_opens_at", "registration_deadline", "banner", "topics", "agenda",
+            "registration_opens_at", "registration_deadline", "banner", "banner_download", "topics", "agenda",
             "instructor", "venue_or_mode", "eligibility", "eligible_departments",
-            "eligible_years", "max_participants", "certificate_available", "is_published",
-            "created_by", "created_at", "updated_at",
+            "eligible_years", "max_participants", "certificate_available", "min_sessions_for_certificate",
+            "is_published", "approved_count", "created_by", "created_at", "updated_at",
         ]
+        read_only_fields = ["min_sessions_for_certificate"]
+
+    def validate_banner(self, value):
+        if value and value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError("Poster images must be 5 MB or smaller.")
+        if value and value.name.rsplit(".", 1)[-1].lower() not in {"png", "jpg", "jpeg", "webp"}:
+            raise serializers.ValidationError("Upload the poster as a PNG, JPG or WebP image.")
+        return value
+
+    def get_banner_download(self, instance):
+        if not instance.banner:
+            return None
+        # The update time busts the browser cache when the poster is replaced.
+        return "/api/bootcamps/{}/banner/?v={}".format(instance.pk, int(instance.updated_at.timestamp()) if instance.updated_at else 0)
+
+    def get_approved_count(self, instance):
+        return instance.registrations.filter(status=BootcampRegistration.Status.APPROVED).count()
 
 
 class BootcampRegistrationSerializer(serializers.ModelSerializer):
@@ -710,11 +731,13 @@ class HackathonCertificateSerializer(serializers.ModelSerializer):
 class CertificateSerializer(serializers.ModelSerializer):
     recipient_user = serializers.SerializerMethodField()
     hackathon_id = serializers.IntegerField(read_only=True)
+    bootcamp_id = serializers.IntegerField(read_only=True)
     team_id = serializers.IntegerField(read_only=True)
     event_start_date = serializers.SerializerMethodField()
     event_end_date = serializers.SerializerMethodField()
     community_lead_signature_data = serializers.SerializerMethodField()
     community_member_signature_data = serializers.SerializerMethodField()
+    signatories = serializers.SerializerMethodField()
 
     class Meta:
         model = Certificate
@@ -725,8 +748,8 @@ class CertificateSerializer(serializers.ModelSerializer):
             "issue_date", "event_mode", "template", "title", "description",
             "achievement_statement", "signatory_name", "signatory_designation",
             "second_signatory_name", "second_signatory_designation", "status",
-            "community_lead_signature_data", "community_member_signature_data",
-            "hackathon_id", "team_id", "team_name", "award_position",
+            "community_lead_signature_data", "community_member_signature_data", "signatories",
+            "hackathon_id", "bootcamp_id", "team_id", "team_name", "award_position",
             "event_start_date", "event_end_date",
             "created_at", "updated_at", "published_at", "revoked_at", "revoked_reason",
         ]
@@ -745,6 +768,11 @@ class CertificateSerializer(serializers.ModelSerializer):
 
     def get_community_member_signature_data(self, obj):
         return self._signature_data(obj.community_member_signature)
+
+    def get_signatories(self, obj):
+        from .certificate_signatories import signatories_payload
+
+        return signatories_payload(obj)
 
     @staticmethod
     def _signature_data(signature):
@@ -867,8 +895,8 @@ class HackathonFeedbackFormSerializer(serializers.ModelSerializer):
     class Meta:
         model = HackathonFeedbackForm
         fields = [
-            "id", "hackathon", "title", "welcome_message", "status",
-            "published_at", "closed_at", "updated_at", "questions",
+            "id", "hackathon", "bootcamp", "course", "title", "welcome_message", "status",
+            "allow_resubmission", "published_at", "closed_at", "updated_at", "questions",
         ]
 
     def get_questions(self, instance):
@@ -902,6 +930,7 @@ class HackathonFeedbackQuestionInputSerializer(serializers.Serializer):
         if answer_type in {
             HackathonFeedbackQuestion.AnswerType.SINGLE_CHOICE,
             HackathonFeedbackQuestion.AnswerType.MULTIPLE_CHOICE,
+            HackathonFeedbackQuestion.AnswerType.DROPDOWN,
         }:
             normalized = [option.casefold() for option in options]
             if len(options) < 2:
@@ -925,6 +954,7 @@ class HackathonFeedbackFormUpdateSerializer(serializers.Serializer):
     welcome_message = serializers.CharField(
         max_length=500, required=False, allow_blank=True, trim_whitespace=True
     )
+    allow_resubmission = serializers.BooleanField(required=False)
     questions = HackathonFeedbackQuestionInputSerializer(many=True, max_length=50)
 
     def validate_title(self, value):

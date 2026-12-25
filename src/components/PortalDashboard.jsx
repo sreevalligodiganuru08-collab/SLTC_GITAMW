@@ -462,6 +462,7 @@ export default function PortalDashboard() {
   const [notice, setNotice] = useState('')
   const [editor, setEditor] = useState(null)
   const [focusCourseId, setFocusCourseId] = useState(null)
+  const [bootcampJoinCode, setBootcampJoinCode] = useState('')
   const [search, setSearch] = useState('')
   const [profileDraft, setProfileDraft] = useState(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -528,6 +529,15 @@ export default function PortalDashboard() {
           throw new Error('This account does not have a portal role.')
         }
         setUser(currentUser)
+        let pendingJoin = ''
+        try {
+          pendingJoin = sessionStorage.getItem('sltc-bootcamp-join') || ''
+          if (pendingJoin && currentUser.role !== 'student') sessionStorage.removeItem('sltc-bootcamp-join')
+        } catch { /* storage unavailable */ }
+        if (pendingJoin && currentUser.role === 'student') {
+          setBootcampJoinCode(pendingJoin)
+          setActiveTab('bootcamps')
+        }
         if (!['student', 'lead'].includes(pathRole)) {
           navigate(`/portal/${currentUser.role}`, { replace: true })
         }
@@ -1175,6 +1185,11 @@ export default function PortalDashboard() {
           user={user}
           onReload={() => loadData(user.role)}
           onRefreshRegistrations={isLead ? refreshBootcampRegistrations : undefined}
+          pendingJoinCode={bootcampJoinCode}
+          onJoinCodeUsed={() => {
+            setBootcampJoinCode('')
+            try { sessionStorage.removeItem('sltc-bootcamp-join') } catch { /* storage unavailable */ }
+          }}
         />
       )
       case 'hackathons': return isLead ? (

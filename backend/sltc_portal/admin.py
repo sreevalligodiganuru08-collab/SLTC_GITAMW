@@ -6,6 +6,9 @@ from .attendance_models import (
     BootcampAttendanceCredential,
     BootcampAttendanceLog,
     BootcampAttendanceSession,
+    BootcampQuizAttempt,
+    BootcampQuizQuestion,
+    BootcampSessionPass,
 )
 from .course_models import (
     CourseChatMessage,
@@ -79,6 +82,26 @@ class BootcampAttendanceCredentialAdmin(admin.ModelAdmin):
     list_filter = ("status",)
     exclude = ("nonce", "token_hash")
     readonly_fields = ("registration", "created_at", "updated_at")
+
+
+@admin.register(BootcampSessionPass)
+class BootcampSessionPassAdmin(admin.ModelAdmin):
+    # The nonce and hash are hidden: with the server key they would reproduce the pass.
+    list_display = ("registration", "session", "status", "joined_at", "used_at")
+    list_filter = ("status",)
+    exclude = ("nonce", "token_hash")
+    readonly_fields = ("session", "registration", "joined_at", "issued_at", "expires_at", "used_at")
+
+
+@admin.register(BootcampQuizQuestion)
+class BootcampQuizQuestionAdmin(admin.ModelAdmin):
+    list_display = ("session", "kind", "text", "points", "position")
+
+
+@admin.register(BootcampQuizAttempt)
+class BootcampQuizAttemptAdmin(admin.ModelAdmin):
+    list_display = ("registration", "session", "attempt_number", "status", "percentage", "passed")
+    list_filter = ("status", "passed")
 
 
 @admin.register(BootcampAttendanceLog)

@@ -5,6 +5,7 @@ import mimetypes
 import os
 import secrets
 import logging
+from collections import Counter
 from datetime import timedelta
 
 from django.conf import settings
@@ -15,9 +16,8 @@ from django.core.mail import send_mail
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import Count, Q, Sum
-from django.db.models.functions import TruncMonth
 from django.http import FileResponse, Http404, HttpResponse
 from django.core.files.base import ContentFile
 from django.shortcuts import get_object_or_404
@@ -32,10 +32,10 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from .certificate_signatories import attach_signatories, legacy_fields, parse_signatories, pdf_signatories
 from .models import (
     Announcement,
     Bootcamp,
-    BootcampAttendanceCredential,
     BootcampFeedback,
     BootcampRegistration,
     Certificate,
@@ -44,10 +44,6 @@ from .models import (
     Enrollment,
     Hackathon,
     HackathonDomain,
-    HackathonFeedbackAnswer,
-    HackathonFeedbackForm,
-    HackathonFeedbackQuestion,
-    HackathonFeedbackResponse,
     HackathonRegistration,
     HackathonSubmission,
     HackathonNotification,
@@ -85,9 +81,6 @@ from .serializers import (
     EnrollmentSerializer,
     HackathonRegistrationCreateSerializer,
     HackathonRegistrationSerializer,
-    HackathonFeedbackFormSerializer,
-    HackathonFeedbackFormUpdateSerializer,
-    HackathonFeedbackSubmissionSerializer,
     HackathonSerializer,
     HackathonSubmissionCreateSerializer,
     HackathonSubmissionReviewSerializer,
@@ -127,129 +120,6 @@ def validate_selected_domains(hackathon, domain_ids):
     if domain_ids[0] not in {domain.id for domain in available}:
         raise ValidationError({"selected_domain_ids": "Choose one of this hackathon's available domains."})
     return [available[next(index for index, domain in enumerate(available) if domain.id == domain_ids[0])]]
-
-
-DEFAULT_FEEDBACK_QUESTIONS = [
-    {
-        "text": "How would you rate your overall hackathon experience?",
-        "answer_type": HackathonFeedbackQuestion.AnswerType.RATING,
-        "is_required": True,
-    },
-    {
-        "text": "How was the event organization and management?",
-        "answer_type": HackathonFeedbackQuestion.AnswerType.RATING,
-        "is_required": True,
-    },
-    {
-        "text": "How helpful were the mentors and coordinators?",
-        "answer_type": HackathonFeedbackQuestion.AnswerType.RATING,
-        "is_required": True,
-    },
-    {
-        "text": "How would you rate the problem statements?",
-        "answer_type": HackathonFeedbackQuestion.AnswerType.RATING,
-        "is_required": True,
-    },
-    {
-        "text": "What did you enjoy most about this hackathon?",
-        "answer_type": HackathonFeedbackQuestion.AnswerType.LONG_ANSWER,
-        "is_required": False,
-    },
-    {
-        "text": "What challenges did you face during the hackathon?",
-        "answer_type": HackathonFeedbackQuestion.AnswerType.LONG_ANSWER,
-        "is_required": False,
-    },
-    {
-        "text": "What improvements would you suggest for future hackathons?",
-        "answer_type": HackathonFeedbackQuestion.AnswerType.LONG_ANSWER,
-        "is_required": False,
-    },
-    {
-        "text": "Would you participate in our future hackathons?",
-        "answer_type": HackathonFeedbackQuestion.AnswerType.SINGLE_CHOICE,
-        "options": ["Definitely", "Maybe", "No"],
-        "is_required": True,
-    },
-]
-FEEDBACK_EMOJI_RATINGS = ["😡", "😕", "😐", "😊", "🤩"]
-
-
-def get_feedback_hackathon_for_lead(request, pk):
-    hackathon = get_object_or_404(Hackathon, pk=pk)
-    user = request.user
-    is_admin = user.is_staff or user.is_superuser
-    if user.role != User.Role.LEAD and not is_admin:
-        raise PermissionDenied("Lead access is required to manage feedback.")
-    if not is_admin and hackathon.created_by_id != user.id:
-        raise PermissionDenied("You can only manage feedback for your own hackathons.")
-    return hackathon
-
-
-def get_feedback_student_registration(request, pk):
-    if request.user.role != User.Role.STUDENT:
-        raise PermissionDenied("Student access is required to submit hackathon feedback.")
-    hackathon = get_object_or_404(Hackathon, pk=pk, is_published=True)
-    registration = get_object_or_404(
-        HackathonRegistration,
-        hackathon=hackathon,
-        user=request.user,
-        payment_status=HackathonRegistration.PaymentStatus.CONFIRMED,
-    )
-    return hackathon, registration
-
-
-def validate_feedback_answer(question, value):
-    empty = value is None or value == "" or value == []
-    if question.answer_type in (
-        HackathonFeedbackQuestion.AnswerType.SHORT_ANSWER,
-        HackathonFeedbackQuestion.AnswerType.LONG_ANSWER,
-    ):
-        if not isinstance(value, str):
-            if empty:
-                value = ""
-            else:
-                raise ValidationError({"detail": "Text answers must be strings."})
-        value = value.strip()
-        limit = 500 if question.answer_type == HackathonFeedbackQuestion.AnswerType.SHORT_ANSWER else 5000
-        if len(value) > limit:
-            raise ValidationError({"detail": "A text answer is too long."})
-        empty = not value
-    elif question.answer_type == HackathonFeedbackQuestion.AnswerType.SINGLE_CHOICE:
-        if empty:
-            value = None
-        elif not isinstance(value, str) or value not in question.options:
-            raise ValidationError({"detail": "Choose one of the listed options."})
-    elif question.answer_type == HackathonFeedbackQuestion.AnswerType.MULTIPLE_CHOICE:
-        if empty:
-            value = []
-        elif (
-            not isinstance(value, list)
-            or any(not isinstance(option, str) or option not in question.options for option in value)
-            or len(value) != len(set(value))
-        ):
-            raise ValidationError({"detail": "Choose valid, non-duplicate options."})
-    elif question.answer_type == HackathonFeedbackQuestion.AnswerType.RATING:
-        if empty:
-            value = None
-        elif isinstance(value, bool) or not isinstance(value, int) or value < 1 or value > 5:
-            raise ValidationError({"detail": "Choose a rating from 1 to 5."})
-    elif question.answer_type == HackathonFeedbackQuestion.AnswerType.YES_NO:
-        if empty:
-            value = None
-        elif not isinstance(value, bool):
-            raise ValidationError({"detail": "Choose Yes or No."})
-    elif question.answer_type == HackathonFeedbackQuestion.AnswerType.EMOJI_RATING:
-        if empty:
-            value = None
-        elif not isinstance(value, str) or value not in FEEDBACK_EMOJI_RATINGS:
-            raise ValidationError({"detail": "Choose one of the available emoji ratings."})
-
-    if question.is_required and (empty or value is None):
-        raise ValidationError(
-            {"detail": "Answer the required question: {}".format(question.text)}
-        )
-    return value
 
 
 @method_decorator(ensure_csrf_cookie, name="dispatch")
@@ -433,9 +303,66 @@ class BootcampListCreateView(LeadWriteListCreateView):
 
 
 class BootcampDetailView(LeadWriteDetailView):
+    """Read, edit or delete a bootcamp. Edits keep registrations, attendance and certificates.
+
+    Changes that would rewrite what already happened are refused: lowering capacity below
+    the approved participants, moving the dates of a finished bootcamp, unpublishing a
+    bootcamp people have registered for, and deleting one with registrations.
+    """
+
     queryset = Bootcamp.objects.all()
     model = Bootcamp
     serializer_class = BootcampSerializer
+
+    def perform_update(self, serializer):
+        bootcamp = serializer.instance
+        data = serializer.validated_data
+        registrations = bootcamp.registrations.exclude(status=BootcampRegistration.Status.REJECTED)
+        approved = registrations.filter(status=BootcampRegistration.Status.APPROVED).count()
+        if data.get("max_participants") and data["max_participants"] < approved:
+            raise ValidationError({
+                "max_participants": "{} participants are already approved; capacity cannot go below that.".format(approved)
+            })
+        now = timezone.now()
+        if bootcamp.ends_at and bootcamp.ends_at < now:
+            for field in ("starts_at", "ends_at"):
+                if field in data and data[field] != getattr(bootcamp, field):
+                    raise ValidationError({field: "This bootcamp has finished, so its dates can no longer change."})
+        if data.get("is_published") is False and bootcamp.is_published and registrations.exists():
+            raise ValidationError({"is_published": "Students have registered for this bootcamp, so it stays published."})
+        # Uploaded poster files are kept on disk when a poster is replaced or removed.
+        remove_banner = str(self.request.data.get("remove_banner", "")).lower() in ("1", "true", "yes")
+        if remove_banner and "banner" not in data:
+            serializer.save(banner=None)
+        else:
+            serializer.save()
+
+    def perform_destroy(self, instance):
+        if instance.registrations.exists():
+            raise ValidationError({"detail": "Students have registered for this bootcamp, so it cannot be deleted."})
+        instance.delete()
+
+
+class BootcampBannerView(APIView):
+    """The bootcamp poster, for leads and, once published, for signed-in students."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        bootcamp = get_object_or_404(Bootcamp, pk=pk)
+        if request.user.role != User.Role.LEAD and not bootcamp.is_published:
+            raise Http404
+        if not bootcamp.banner:
+            raise Http404
+        try:
+            bootcamp.banner.open("rb")
+        except (FileNotFoundError, OSError):
+            raise Http404
+        filename = os.path.basename(bootcamp.banner.name)
+        content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        response = FileResponse(bootcamp.banner, as_attachment=False, filename=filename, content_type=content_type)
+        response["Cache-Control"] = "private, max-age=3600"
+        return response
 
 
 class BootcampRegisterView(APIView):
@@ -485,10 +412,9 @@ class BootcampRegistrationDetailView(generics.RetrieveUpdateAPIView):
 
     def update(self, request, *args, **kwargs):
         registration = self.get_object()
-        allowed = {
-            "status", "attendance_status", "participation_status",
-            "remarks", "certificate_eligible",
-        }
+        # certificate_eligible is not settable here: bootcamp certificate eligibility comes
+        # from verified session attendance (attendance_views.certificate_eligibility).
+        allowed = {"status", "attendance_status", "participation_status", "remarks"}
         payload = {key: request.data[key] for key in allowed if key in request.data}
         if payload.get("status") == "approved":
             capacity = registration.bootcamp.max_participants
@@ -499,16 +425,11 @@ class BootcampRegistrationDetailView(generics.RetrieveUpdateAPIView):
                 ).exclude(pk=registration.pk).count()
                 if approved_count >= capacity:
                     raise ValidationError({"detail": "This bootcamp has reached participant capacity."})
-        if "certificate_eligible" not in payload:
-            is_present = payload.get("attendance_status", registration.attendance_status) == "present"
-            has_participation = bool(payload.get("participation_status", registration.participation_status))
-            payload["certificate_eligible"] = is_present and has_participation
+        if payload.get("status") and payload["status"] not in BootcampRegistration.Status.values:
+            raise ValidationError({"status": "Choose a valid registration status."})
         for key, value in payload.items():
             setattr(registration, key, value)
         registration.save()
-        if registration.status == BootcampRegistration.Status.APPROVED:
-            # An approved registration gets its QR attendance pass straight away.
-            BootcampAttendanceCredential.issue_for(registration)
         return Response(BootcampRegistrationSerializer(registration).data)
 
 
@@ -685,395 +606,6 @@ class HackathonDetailView(LeadWriteDetailView):
                 actor=self.request.user, hackathon=hackathon,
                 action="schedule_updated", details={"changes": [title for title, _ in schedule_changes]},
             )
-
-
-class HackathonFeedbackManageView(APIView):
-    permission_classes = [permissions.IsAuthenticated, IsLeadOrAdmin]
-
-    def get(self, request, pk):
-        hackathon = get_feedback_hackathon_for_lead(request, pk)
-        form = HackathonFeedbackForm.objects.filter(hackathon=hackathon).first()
-        return Response(
-            HackathonFeedbackFormSerializer(form).data if form else None
-        )
-
-    def post(self, request, pk):
-        hackathon = get_feedback_hackathon_for_lead(request, pk)
-        with transaction.atomic():
-            form, created = HackathonFeedbackForm.objects.get_or_create(
-                hackathon=hackathon,
-                defaults={
-                    "created_by": request.user,
-                    "title": "{} Feedback".format(hackathon.title),
-                },
-            )
-            if created:
-                HackathonFeedbackQuestion.objects.bulk_create([
-                    HackathonFeedbackQuestion(
-                        form=form,
-                        order=index,
-                        options=question.get("options", []),
-                        **{
-                            key: value
-                            for key, value in question.items()
-                            if key != "options"
-                        }
-                    )
-                    for index, question in enumerate(DEFAULT_FEEDBACK_QUESTIONS)
-                ])
-        form.refresh_from_db()
-        return Response(
-            HackathonFeedbackFormSerializer(form).data,
-            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
-        )
-
-    def patch(self, request, pk):
-        hackathon = get_feedback_hackathon_for_lead(request, pk)
-        form = get_object_or_404(HackathonFeedbackForm, hackathon=hackathon)
-        serializer = HackathonFeedbackFormUpdateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        questions = data["questions"]
-        if (
-            form.status == HackathonFeedbackForm.Status.PUBLISHED
-            and not questions
-        ):
-            raise ValidationError(
-                {"questions": "A published feedback form must have at least one question."}
-            )
-        existing_questions = {
-            question.id: question
-            for question in form.questions.all()
-        }
-        unknown_ids = [
-            item["id"] for item in questions
-            if "id" in item and item["id"] not in existing_questions
-        ]
-        if unknown_ids:
-            raise ValidationError({"questions": "A question does not belong to this feedback form."})
-
-        with transaction.atomic():
-            if "title" in data:
-                form.title = data["title"]
-            if "welcome_message" in data:
-                form.welcome_message = data["welcome_message"]
-            form.save()
-
-            retained_ids = []
-            for index, item in enumerate(questions):
-                question_data = dict(item)
-                question_data.pop("id", None)
-                question_data["order"] = index
-                question = existing_questions.get(item.get("id"))
-                if question:
-                    for field, value in question_data.items():
-                        setattr(question, field, value)
-                    question.is_active = True
-                    question.save()
-                    retained_ids.append(question.id)
-                else:
-                    question = HackathonFeedbackQuestion.objects.create(
-                        form=form, **question_data
-                    )
-                    retained_ids.append(question.id)
-            form.questions.exclude(pk__in=retained_ids).update(is_active=False)
-
-        form.refresh_from_db()
-        return Response(HackathonFeedbackFormSerializer(form).data)
-
-
-class HackathonFeedbackPublishView(APIView):
-    permission_classes = [permissions.IsAuthenticated, IsLeadOrAdmin]
-
-    def post(self, request, pk):
-        hackathon = get_feedback_hackathon_for_lead(request, pk)
-        form = get_object_or_404(HackathonFeedbackForm, hackathon=hackathon)
-        if not form.questions.filter(is_active=True).exists():
-            raise ValidationError({"detail": "Add at least one question before publishing."})
-        form.status = HackathonFeedbackForm.Status.PUBLISHED
-        form.published_at = timezone.now()
-        form.closed_at = None
-        form.save(update_fields=["status", "published_at", "closed_at", "updated_at"])
-        return Response(HackathonFeedbackFormSerializer(form).data)
-
-
-class HackathonFeedbackCloseView(APIView):
-    permission_classes = [permissions.IsAuthenticated, IsLeadOrAdmin]
-
-    def post(self, request, pk):
-        hackathon = get_feedback_hackathon_for_lead(request, pk)
-        form = get_object_or_404(HackathonFeedbackForm, hackathon=hackathon)
-        if form.status != HackathonFeedbackForm.Status.PUBLISHED:
-            raise ValidationError({"detail": "Only a published feedback form can be closed."})
-        form.status = HackathonFeedbackForm.Status.CLOSED
-        form.closed_at = timezone.now()
-        form.save(update_fields=["status", "closed_at", "updated_at"])
-        return Response(HackathonFeedbackFormSerializer(form).data)
-
-
-class HackathonFeedbackResponsesView(APIView):
-    permission_classes = [permissions.IsAuthenticated, IsLeadOrAdmin]
-
-    def get(self, request, pk):
-        hackathon = get_feedback_hackathon_for_lead(request, pk)
-        form = HackathonFeedbackForm.objects.filter(hackathon=hackathon).first()
-        registrations = list(
-            HackathonRegistration.objects.filter(
-                hackathon=hackathon,
-                payment_status=HackathonRegistration.PaymentStatus.CONFIRMED,
-            ).select_related("user", "team")
-        )
-        responses = {}
-        if form:
-            responses = {
-                response.student_id: response
-                for response in form.responses.all()
-            }
-
-        results = []
-        for registration in registrations:
-            user = registration.user
-            feedback_response = responses.get(user.id)
-            results.append({
-                "student_id": user.id,
-                "student_name": user.full_name or user.username,
-                "roll_number": user.username,
-                "team_name": (
-                    registration.team.name if registration.team else registration.team_name
-                ),
-                "status": "submitted" if feedback_response else "pending",
-                "response_id": feedback_response.id if feedback_response else None,
-                "submitted_at": (
-                    feedback_response.submitted_at.isoformat()
-                    if feedback_response else None
-                ),
-            })
-
-        filter_status = request.query_params.get("status", "all")
-        if filter_status not in {"all", "submitted", "pending"}:
-            raise ValidationError({"status": "Use all, submitted, or pending."})
-        if filter_status != "all":
-            results = [row for row in results if row["status"] == filter_status]
-        search = request.query_params.get("search", "").strip().casefold()
-        if search:
-            results = [
-                row for row in results
-                if search in row["student_name"].casefold()
-                or search in row["roll_number"].casefold()
-                or search in row["team_name"].casefold()
-            ]
-        team_filter = request.query_params.get("team", "").strip().casefold()
-        if team_filter:
-            results = [
-                row for row in results
-                if row["team_name"].casefold() == team_filter
-            ]
-        ordering = request.query_params.get("ordering", "-submitted_at")
-        if ordering not in {"submitted_at", "-submitted_at"}:
-            raise ValidationError({"ordering": "Use submitted_at or -submitted_at."})
-        results.sort(
-            key=lambda row: row["submitted_at"] or "",
-            reverse=ordering == "-submitted_at",
-        )
-
-        submitted_count = sum(
-            registration.user_id in responses for registration in registrations
-        )
-        total_count = len(registrations)
-        teams = sorted({
-            registration.team.name if registration.team else registration.team_name
-            for registration in registrations
-        }, key=str.casefold)
-        analytics = []
-        if form:
-            question_groups = {}
-            for answer in HackathonFeedbackAnswer.objects.filter(
-                response__form=form
-            ).order_by("question__order", "id").iterator():
-                value = answer.value
-                if value is None or value == "" or value == []:
-                    continue
-                key = (
-                    answer.question_id,
-                    answer.question_text_snapshot,
-                    answer.answer_type_snapshot,
-                    tuple(answer.options_snapshot or []),
-                )
-                group = question_groups.setdefault(key, {
-                    "question": answer.question_text_snapshot,
-                    "answer_type": answer.answer_type_snapshot,
-                    "responses": 0,
-                    "rating_total": 0,
-                    "rating_count": 0,
-                    "distribution": {},
-                })
-                group["responses"] += 1
-                if answer.answer_type_snapshot == HackathonFeedbackQuestion.AnswerType.RATING:
-                    if isinstance(value, int) and not isinstance(value, bool):
-                        group["rating_total"] += value
-                        group["rating_count"] += 1
-                if answer.answer_type_snapshot in {
-                    HackathonFeedbackQuestion.AnswerType.SINGLE_CHOICE,
-                    HackathonFeedbackQuestion.AnswerType.MULTIPLE_CHOICE,
-                    HackathonFeedbackQuestion.AnswerType.RATING,
-                    HackathonFeedbackQuestion.AnswerType.YES_NO,
-                    HackathonFeedbackQuestion.AnswerType.EMOJI_RATING,
-                }:
-                    distribution_values = value if isinstance(value, list) else [value]
-                    for item in distribution_values:
-                        label = (
-                            "Yes" if item is True else "No" if item is False
-                            else str(item)
-                        )
-                        group["distribution"][label] = (
-                            group["distribution"].get(label, 0) + 1
-                        )
-            for group in question_groups.values():
-                analytics.append({
-                    "question": group["question"],
-                    "answer_type": group["answer_type"],
-                    "responses": group["responses"],
-                    "average_rating": (
-                        round(group["rating_total"] / group["rating_count"], 2)
-                        if group["rating_count"] else None
-                    ),
-                    "distribution": [
-                        {"label": label, "count": count}
-                        for label, count in group["distribution"].items()
-                    ],
-                })
-        return Response({
-            "form_status": form.status if form else None,
-            "total_registrations": total_count,
-            "submitted_count": submitted_count,
-            "pending_count": total_count - submitted_count,
-            "response_rate": round(submitted_count * 100 / total_count, 1) if total_count else 0,
-            "teams": teams,
-            "analytics": analytics,
-            "results": results,
-        })
-
-
-class HackathonFeedbackResponseDetailView(APIView):
-    permission_classes = [permissions.IsAuthenticated, IsLeadOrAdmin]
-
-    def get(self, request, pk, response_id):
-        hackathon = get_feedback_hackathon_for_lead(request, pk)
-        feedback_response = get_object_or_404(
-            HackathonFeedbackResponse.objects.select_related("student", "form")
-            .prefetch_related("answers"),
-            pk=response_id,
-            form__hackathon=hackathon,
-        )
-        registration = HackathonRegistration.objects.filter(
-            hackathon=hackathon, user=feedback_response.student
-        ).select_related("team").first()
-        return Response({
-            "id": feedback_response.id,
-            "student_id": feedback_response.student_id,
-            "student_name": (
-                feedback_response.student.full_name
-                or feedback_response.student.username
-            ),
-            "roll_number": feedback_response.student.username,
-            "team_name": (
-                registration.team.name if registration and registration.team
-                else registration.team_name if registration else ""
-            ),
-            "submitted_at": feedback_response.submitted_at.isoformat(),
-            "answers": [{
-                "question_text": answer.question_text_snapshot,
-                "answer_type": answer.answer_type_snapshot,
-                "options": answer.options_snapshot,
-                "value": answer.value,
-            } for answer in feedback_response.answers.all()],
-        })
-
-
-class StudentHackathonFeedbackView(APIView):
-    permission_classes = [permissions.IsAuthenticated, IsStudent]
-
-    def get(self, request, pk):
-        hackathon, _ = get_feedback_student_registration(request, pk)
-        form = HackathonFeedbackForm.objects.filter(hackathon=hackathon).first()
-        if not form:
-            return Response({"available": False, "status": "unavailable"})
-        if form.status != HackathonFeedbackForm.Status.PUBLISHED:
-            return Response({
-                "available": False,
-                "status": form.status,
-                "title": form.title,
-            })
-        existing_response = form.responses.filter(student=request.user).first()
-        if existing_response:
-            return Response({
-                "available": True,
-                "submitted": True,
-                "submitted_at": existing_response.submitted_at.isoformat(),
-            })
-        return Response({
-            "available": True,
-            "submitted": False,
-            "form": HackathonFeedbackFormSerializer(form).data,
-        })
-
-    def post(self, request, pk):
-        hackathon, _ = get_feedback_student_registration(request, pk)
-        form = get_object_or_404(HackathonFeedbackForm, hackathon=hackathon)
-        if form.status != HackathonFeedbackForm.Status.PUBLISHED:
-            raise ValidationError({"detail": "This feedback form is not accepting responses."})
-        submission = HackathonFeedbackSubmissionSerializer(data=request.data)
-        submission.is_valid(raise_exception=True)
-        submitted_answers = submission.validated_data["answers"]
-        submitted_ids = [answer["question_id"] for answer in submitted_answers]
-        if len(submitted_ids) != len(set(submitted_ids)):
-            raise ValidationError({"answers": "A question can only be answered once."})
-        questions = list(form.questions.filter(is_active=True))
-        if not questions:
-            raise ValidationError({"detail": "This feedback form has no active questions."})
-        question_map = {question.id: question for question in questions}
-        if any(question_id not in question_map for question_id in submitted_ids):
-            raise ValidationError({"answers": "An answer refers to an unavailable question."})
-        values = {answer["question_id"]: answer["value"] for answer in submitted_answers}
-        cleaned_answers = []
-        for question in questions:
-            value = validate_feedback_answer(question, values.get(question.id))
-            cleaned_answers.append((question, value))
-
-        try:
-            with transaction.atomic():
-                locked_form = HackathonFeedbackForm.objects.select_for_update().get(
-                    pk=form.pk
-                )
-                if locked_form.status != HackathonFeedbackForm.Status.PUBLISHED:
-                    raise ValidationError(
-                        {"detail": "This feedback form is not accepting responses."}
-                    )
-                feedback_response = HackathonFeedbackResponse.objects.create(
-                    form=locked_form, student=request.user
-                )
-                HackathonFeedbackAnswer.objects.bulk_create([
-                    HackathonFeedbackAnswer(
-                        response=feedback_response,
-                        question=question,
-                        question_text_snapshot=question.text,
-                        answer_type_snapshot=question.answer_type,
-                        options_snapshot=question.options,
-                        value=value,
-                    )
-                    for question, value in cleaned_answers
-                ])
-        except IntegrityError:
-            raise ValidationError(
-                {"detail": "You have already submitted feedback for this hackathon."}
-            )
-        return Response(
-            {
-                "detail": "Feedback submitted successfully.",
-                "submitted_at": feedback_response.submitted_at.isoformat(),
-            },
-            status=status.HTTP_201_CREATED,
-        )
 
 
 class HackathonRegisterView(APIView):
@@ -1750,6 +1282,7 @@ class CertificateListCreateView(APIView):
         if request.user.role == User.Role.LEAD:
             certificates = Certificate.objects.filter(
                 Q(created_by=request.user) | Q(hackathon__created_by=request.user)
+                | Q(bootcamp__created_by=request.user)
             ).distinct()
         elif request.user.role == User.Role.STUDENT:
             certificates = Certificate.objects.filter(
@@ -1766,6 +1299,9 @@ class CertificateListCreateView(APIView):
                 certificates = certificates.filter(hackathon_id=int(hackathon_id))
             except (TypeError, ValueError):
                 certificates = certificates.none()
+        bootcamp_filter = request.query_params.get("bootcamp")
+        if bootcamp_filter:
+            certificates = certificates.filter(bootcamp_id=bootcamp_filter) if bootcamp_filter.isdigit() else certificates.none()
         if status_filter in ("draft", "published", "revoked"):
             certificates = certificates.filter(status=status_filter)
         if search:
@@ -1795,6 +1331,11 @@ class CertificateListCreateView(APIView):
         member_signature = signature_data_content(
             request.data.get("community_member_signature_data"), "community_member_signature_data"
         )
+        # "Customize certificate" signatures (Community Lead/Member, HOD, Faculty
+        # Coordinator, Principal). When sent they replace the two fixed signatures.
+        signatories = parse_signatories(request.data.get("signatories"))
+        if signatories is not None:
+            lead_signature = member_signature = None
 
         base = {key: value for key, value in request.data.items() if key != "recipients"}
         allowed = {
@@ -1811,8 +1352,12 @@ class CertificateListCreateView(APIView):
                 if not parsed_date:
                     raise ValidationError({date_field: "Enter a valid date in YYYY-MM-DD format."})
                 base[date_field] = parsed_date
-        for inherited_key in ("hackathon", "team", "team_name", "award_position", "college"):
+        for inherited_key in ("hackathon", "bootcamp", "course", "team", "team_name", "award_position", "college"):
             base.pop(inherited_key, None)
+        if signatories is not None:
+            base.pop("community_lead_signature", None)
+            base.pop("community_member_signature", None)
+            base.update(legacy_fields(signatories))
         required_text = ("certificate_type", "event_name", "title")
         missing = [field for field in required_text if not str(base.get(field, "")).strip()]
         if missing:
@@ -1829,6 +1374,25 @@ class CertificateListCreateView(APIView):
             base["event_date"] = timezone.localtime(hackathon.starts_at).date()
             base["completion_date"] = timezone.localtime(hackathon.ends_at).date()
             base["event_mode"] = hackathon.venue_or_mode or "Offline"
+
+        bootcamp = None
+        eligible_users = {}
+        bootcamp_id = request.data.get("bootcamp_id")
+        if bootcamp_id and hackathon is None:
+            from .attendance_views import certificate_eligibility, is_attendance_admin
+
+            bootcamp = get_object_or_404(Bootcamp, pk=bootcamp_id)
+            if bootcamp.created_by_id != request.user.id and not is_attendance_admin(request.user):
+                raise ValidationError("You are not authorized to manage certificates for this event.")
+            if not bootcamp.certificate_available:
+                raise ValidationError({"detail": "Certificates are not enabled for this bootcamp."})
+            # Bootcamp certificates go only to students with enough verified attendance.
+            eligible_users = {row["user_id"]: row for row in certificate_eligibility(bootcamp)["eligible"]}
+            base["bootcamp"] = bootcamp
+            base["event_name"] = bootcamp.title
+            base["event_date"] = timezone.localtime(bootcamp.starts_at).date()
+            base["completion_date"] = timezone.localtime(bootcamp.ends_at).date()
+            base["event_mode"] = bootcamp.venue_or_mode or "Offline"
 
         base["signatory_name"] = str(base.get("signatory_name") or "").strip() or "Community Lead"
         base["signatory_designation"] = str(base.get("signatory_designation") or "").strip() or "Community Lead"
@@ -1847,6 +1411,15 @@ class CertificateListCreateView(APIView):
                 recipient_user = None
                 recipient_id = str(recipient.get("id") or recipient.get("recipient_id") or "").strip()
                 registration = None
+                if bootcamp is not None:
+                    try:
+                        bootcamp_row = eligible_users.get(int(recipient.get("user_id") or 0))
+                    except (TypeError, ValueError):
+                        bootcamp_row = None
+                    if bootcamp_row is None:
+                        raise ValidationError({"recipients": "{} is not eligible for this bootcamp's certificate.".format(name)})
+                    if not recipient.get("id") and not recipient.get("recipient_id"):
+                        recipient_id = bootcamp_row["college_id"] or ""
                 if recipient.get("user_id"):
                     recipient_user = get_object_or_404(User, pk=recipient["user_id"], role=User.Role.STUDENT)
                     if hackathon:
@@ -1864,6 +1437,18 @@ class CertificateListCreateView(APIView):
                     else str(recipient.get("team_name") or "").strip()
                 )
                 award_position = str(request.data.get("award_position") or "").strip()
+                if recipient_user and bootcamp is not None:
+                    existing = Certificate.objects.filter(recipient=recipient_user, bootcamp=bootcamp).exclude(
+                        status=Certificate.Status.REVOKED
+                    )
+                    if existing.exists():
+                        if not replace:
+                            continue  # a student keeps one bootcamp certificate; skip duplicates
+                        for old_certificate in existing:
+                            old_certificate.status = Certificate.Status.REVOKED
+                            old_certificate.revoked_at = timezone.now()
+                            old_certificate.revoked_reason = "Replaced by a newly generated certificate."
+                            old_certificate.save(update_fields=["status", "revoked_at", "revoked_reason", "updated_at"])
                 if recipient_user and hackathon and not replace:
                     duplicate = Certificate.objects.filter(
                         recipient=recipient_user,
@@ -1921,6 +1506,8 @@ class CertificateListCreateView(APIView):
                     signature_updates.append("community_member_signature")
                 if signature_updates:
                     certificate.save(update_fields=signature_updates)
+                if signatories:
+                    attach_signatories(certificate, signatories)
                 CertificateAudit.objects.create(
                     certificate=certificate,
                     actor=request.user,
@@ -2112,6 +1699,56 @@ class CertificateDetailView(APIView):
         return Response(CertificateSerializer(certificate).data)
 
 
+def draw_signatory_row(page, certificate, rows, width, issue_date, kit):
+    """The footer for certificates customised with 1-5 signatures (see CertificateSignatory)."""
+    navy, gold, muted = kit["navy"], kit["gold"], kit["muted"]
+    ImageReader, simpleSplit, stringWidth = kit["ImageReader"], kit["simpleSplit"], kit["stringWidth"]
+    # The modern-navy template has a 112pt navy band down the left edge.
+    left, right = (136 if kit.get("template") == "modern-navy" else 70), width - 70
+    slot = (right - left) / len(rows)
+    line_half = min(92, slot / 2 - 12)
+    for index, row in enumerate(rows):
+        center = left + slot * (index + .5)
+        page.setStrokeColor(gold)
+        page.setLineWidth(1)
+        page.line(center - line_half, 88, center + line_half, 88)
+        if row.signature:
+            try:
+                row.signature.open("rb")
+                image_width = min(160, slot - 20)
+                page.drawImage(
+                    ImageReader(row.signature), center - image_width / 2, 92,
+                    width=image_width, height=28, preserveAspectRatio=True, anchor="c", mask="auto",
+                )
+            except (FileNotFoundError, OSError, ValueError):
+                pass
+            finally:
+                try:
+                    row.signature.close()
+                except (OSError, ValueError):
+                    pass
+        page.setFillColor(navy)
+        name = row.name or row.get_role_display()
+        name_size = 7.5
+        while stringWidth(name, "Times-Italic", name_size) > slot - 10 and name_size > 5:
+            name_size -= .25
+        page.setFont("Times-Italic", name_size)
+        page.drawCentredString(center, 77, name)
+        page.setFillColor(muted)
+        page.setFont("Helvetica", 6.5)
+        for line_index, line in enumerate(simpleSplit(row.designation, "Helvetica", 6.5, slot - 10)[:2]):
+            page.drawCentredString(center, 67 - line_index * 8, line)
+
+    details = []
+    if certificate.team_id:
+        details.append("Team ID: {}".format(certificate.team_id))
+    details.append(certificate.certificate_id)
+    details.append("Issue date: {}".format(issue_date.strftime("%d %B %Y").lstrip("0")))
+    page.setFillColor(navy)
+    page.setFont("Helvetica-Bold", 7)
+    page.drawCentredString(width / 2, 41, "  ·  ".join(details))
+
+
 def build_general_certificate_pdf(certificate):
     try:
         from io import BytesIO
@@ -2249,49 +1886,57 @@ def build_general_certificate_pdf(certificate):
             dates_label = "Course dates" if getattr(certificate, "event_category", "") == "Course" else "Event dates"
             page.drawCentredString(width / 2, y - 3, "{}: {}".format(dates_label, event_dates))
 
-        page.setStrokeColor(gold)
-        page.setLineWidth(1)
-        page.line(width / 2 - 92, 78, width / 2 + 92, 78)
-        page.line(width / 2 - 332, 78, width / 2 - 148, 78)
-        page.line(width / 2 + 148, 78, width / 2 + 332, 78)
+        signature_rows = pdf_signatories(certificate)
+        if signature_rows:
+            draw_signatory_row(page, certificate, signature_rows, width, issue_date, {
+                "navy": navy, "gold": gold, "muted": HexColor("#68758A"),
+                "ImageReader": ImageReader, "simpleSplit": simpleSplit, "stringWidth": stringWidth,
+                "template": template,
+            })
+        else:
+            page.setStrokeColor(gold)
+            page.setLineWidth(1)
+            page.line(width / 2 - 92, 78, width / 2 + 92, 78)
+            page.line(width / 2 - 332, 78, width / 2 - 148, 78)
+            page.line(width / 2 + 148, 78, width / 2 + 332, 78)
 
-        for signature_attr, center_offset in (
-            ("community_lead_signature", -240),
-            ("community_member_signature", 240),
-        ):
-            signature = getattr(certificate, signature_attr, None)
-            if signature:
-                try:
-                    signature.open("rb")
-                    page.drawImage(
-                        ImageReader(signature), width / 2 + center_offset - 80, 82,
-                        width=160, height=28, preserveAspectRatio=True, anchor="c", mask="auto",
-                    )
-                finally:
-                    signature.close()
+            for signature_attr, center_offset in (
+                ("community_lead_signature", -240),
+                ("community_member_signature", 240),
+            ):
+                signature = getattr(certificate, signature_attr, None)
+                if signature:
+                    try:
+                        signature.open("rb")
+                        page.drawImage(
+                            ImageReader(signature), width / 2 + center_offset - 80, 82,
+                            width=160, height=28, preserveAspectRatio=True, anchor="c", mask="auto",
+                        )
+                    finally:
+                        signature.close()
 
-        page.setFillColor(navy)
-        page.setFont("Times-Italic", 7.5)
-        page.drawCentredString(width / 2 - 240, 62, certificate.signatory_name or "Community Lead")
-        page.drawCentredString(width / 2 + 240, 62, certificate.second_signatory_name or "Community Member")
-        page.setFillColor(HexColor("#68758A"))
-        page.setFont("Helvetica", 6.75)
-        page.drawCentredString(width / 2 - 240, 49, certificate.signatory_designation or "Community Lead")
-        page.drawCentredString(width / 2 + 240, 49, certificate.second_signatory_designation or "Community Member")
+            page.setFillColor(navy)
+            page.setFont("Times-Italic", 7.5)
+            page.drawCentredString(width / 2 - 240, 62, certificate.signatory_name or "Community Lead")
+            page.drawCentredString(width / 2 + 240, 62, certificate.second_signatory_name or "Community Member")
+            page.setFillColor(HexColor("#68758A"))
+            page.setFont("Helvetica", 6.75)
+            page.drawCentredString(width / 2 - 240, 49, certificate.signatory_designation or "Community Lead")
+            page.drawCentredString(width / 2 + 240, 49, certificate.second_signatory_designation or "Community Member")
 
-        page.setFillColor(navy)
-        page.setFont("Helvetica-Bold", 8)
-        detail_y = 68
-        if certificate.team_id:
-            page.drawCentredString(width / 2, detail_y, "Team ID: {}".format(certificate.team_id))
+            page.setFillColor(navy)
+            page.setFont("Helvetica-Bold", 8)
+            detail_y = 68
+            if certificate.team_id:
+                page.drawCentredString(width / 2, detail_y, "Team ID: {}".format(certificate.team_id))
+                detail_y -= 11
+            page.drawCentredString(width / 2, detail_y, certificate.certificate_id)
             detail_y -= 11
-        page.drawCentredString(width / 2, detail_y, certificate.certificate_id)
-        detail_y -= 11
-        page.setFillColor(HexColor("#68758A"))
-        page.setFont("Helvetica", 7)
-        page.drawCentredString(width / 2, detail_y, "Issue date: {}".format(
-            issue_date.strftime("%d %B %Y").lstrip("0")
-        ))
+            page.setFillColor(HexColor("#68758A"))
+            page.setFont("Helvetica", 7)
+            page.drawCentredString(width / 2, detail_y, "Issue date: {}".format(
+                issue_date.strftime("%d %B %Y").lstrip("0")
+            ))
 
         page.showPage()
         page.save()
@@ -2970,11 +2615,16 @@ class AnalyticsView(APIView):
 
     def get(self, request):
         now = timezone.now()
-        registrations_by_month = HackathonRegistration.objects.filter(
-            registered_at__gte=now - timedelta(days=180)
-        ).annotate(month=TruncMonth("registered_at")).values("month").annotate(
-            total=Count("id")
-        ).order_by("month")
+        # Grouped in Python rather than with TruncMonth: on MySQL, month truncation in a named
+        # time zone needs the server's time zone tables. localtime() uses the active time zone
+        # (settings.TIME_ZONE, Asia/Kolkata), exactly as TruncMonth did.
+        registrations_by_month = sorted(Counter(
+            timezone.localtime(registered_at).date().replace(day=1)
+            for registered_at in HackathonRegistration.objects.filter(
+                registered_at__gte=now - timedelta(days=180)
+            ).values_list("registered_at", flat=True)
+            if registered_at is not None
+        ).items())
         domain_rows = Hackathon.objects.filter(is_published=True).values("theme").annotate(
             registrations=Count("registrations")
         ).order_by("-registrations", "theme")
@@ -2999,8 +2649,8 @@ class AnalyticsView(APIView):
                 ).count(),
                 "published_hackathon_results": Hackathon.objects.filter(results_published=True).count(),
                 "registrations_by_month": [
-                    {"month": item["month"].strftime("%b %Y"), "total": item["total"]}
-                    for item in registrations_by_month
+                    {"month": month.strftime("%b %Y"), "total": total}
+                    for month, total in registrations_by_month
                 ],
                 "hackathon_participation_by_domain": [
                     {"domain": item["theme"] or "Uncategorized", "registrations": item["registrations"]}

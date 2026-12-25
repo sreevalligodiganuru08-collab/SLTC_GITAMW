@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from 'framer-motion'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import {
@@ -33,8 +33,19 @@ const ClosingScene3D = lazy(() => import('./components/scenes/ClosingScene3D.jsx
 
 gsap.registerPlugin(ScrollTrigger)
 
+// A scanned bootcamp session QR opens /?bootcamp_join=CODE. Keep the code through sign-in;
+// the portal joins the session once a student is signed in.
+const BOOTCAMP_JOIN_KEY = 'sltc-bootcamp-join'
+
 export default function App() {
   const location = useLocation()
+  const joinCode = new URLSearchParams(location.search).get('bootcamp_join')
+  if (joinCode) {
+    if (/^[A-Za-z0-9-]{1,16}$/.test(joinCode)) {
+      try { sessionStorage.setItem(BOOTCAMP_JOIN_KEY, joinCode) } catch { /* private mode: the code can be typed instead */ }
+    }
+    return <Navigate to="/portal" replace />
+  }
   if (location.pathname === '/reset-password') return <PasswordResetPage />
   if (location.pathname.startsWith('/portal')) {
     return (

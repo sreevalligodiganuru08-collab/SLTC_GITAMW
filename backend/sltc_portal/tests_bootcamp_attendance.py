@@ -1,27 +1,37 @@
-"""Tests for QR-code bootcamp attendance (attendance_models.py / attendance_views.py)."""
+"""Tests for QR-code bootcamp attendance (attendance_models.py / attendance_views.py):
+session QR and join code, the session quiz, single-use personal passes, the one
+verification service, the lead's records and dashboard, and certificate eligibility."""
 
 import csv
 import io
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from threading import Barrier
-from unittest import skipUnless
+from unittest import mock, skipUnless
 
 from django.db import close_old_connections, connection
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from .attendance_models import QR_PAYLOAD_PREFIX, hash_token
+from .attendance_models import PASS_PAYLOAD_PREFIX, hash_token, parse_pass_payload
 from .models import (
     Bootcamp,
     BootcampAttendance,
-    BootcampAttendanceCredential,
     BootcampAttendanceLog,
     BootcampAttendanceSession,
+    BootcampQuizAttempt,
     BootcampRegistration,
+    BootcampSessionPass,
+    Certificate,
     User,
 )
+
+QUIZ = [
+    {"kind": "mcq", "text": "Which tag makes a link?", "options": ["<a>", "<p>", "<div>"], "correct_answer": 0},
+    {"kind": "true_false", "text": "CSS styles pages.", "correct_answer": True},
+    {"kind": "short_answer", "text": "Language of the web?", "correct_answer": ["JavaScript", "JS"]},
+]
 
 
 def make_user(username, role, **extra):
@@ -34,11 +44,11 @@ def make_user(username, role, **extra):
     return user, client
 
 
-def make_bootcamp(lead, title="QR Bootcamp"):
+def make_bootcamp(lead, title="QR Bootcamp", **extra):
     now = timezone.now()
     return Bootcamp.objects.create(
         title=title, description="Attendance test", is_published=True, created_by=lead,
-        starts_at=now - timedelta(hours=1), ends_at=now + timedelta(days=1),
+        starts_at=now - timedelta(hours=1), ends_at=now + timedelta(days=1), **extra,
     )
 
 
@@ -46,19 +56,16 @@ class AttendanceTestBase(TestCase):
     def setUp(self):
         self.lead, self.lead_client = make_user("ownerlead", User.Role.LEAD)
         self.other_lead, self.other_lead_client = make_user("otherlead", User.Role.LEAD)
-        self.bootcamp = make_bootcamp(self.lead)
+        self.bootcamp = make_bootcamp(self.lead, certificate_available=True)
         self.student, self.student_client = make_user("qrstudent", User.Role.STUDENT)
         self.registration = self.register(self.student, self.bootcamp)
         self.session = self.create_session()
 
     def register(self, student, bootcamp, status=BootcampRegistration.Status.APPROVED):
-        registration = BootcampRegistration.objects.create(
+        return BootcampRegistration.objects.create(
             user=student, bootcamp=bootcamp, student_name=student.full_name,
-            college_id="ID-" + student.username, status=status,
+            college_id="ID-" + student.username, department="CSE", status=status,
         )
-        if status == BootcampRegistration.Status.APPROVED:
-            BootcampAttendanceCredential.issue_for(registration)
-        return registration
 
     def create_session(self, client=None, bootcamp=None, title="Day 1", **extra):
         client = client or self.lead_client
@@ -70,8 +77,17 @@ class AttendanceTestBase(TestCase):
         self.assertEqual(response.status_code, 201, response.data)
         return BootcampAttendanceSession.objects.get(pk=response.data["id"])
 
-    def payload(self, registration):
-        return BootcampAttendanceCredential.objects.get(registration=registration).qr_payload
+    def join(self, client=None, session=None, code=None, method="code"):
+        session = session or self.session
+        client = client or self.student_client
+        return client.post(
+            "/api/bootcamp-attendance/join/", {"code": code or session.join_code, "method": method}, format="json"
+        )
+
+    def pass_payload(self, client=None, session=None):
+        session = session or self.session
+        client = client or self.student_client
+        return client.get("/api/bootcamp-attendance-sessions/{}/me/".format(session.pk)).data["pass"]["qr_payload"]
 
     def scan(self, credential, session=None, client=None, method="camera"):
         session = session or self.session
@@ -81,328 +97,387 @@ class AttendanceTestBase(TestCase):
             {"credential": credential, "method": method}, format="json",
         )
 
+    def set_quiz(self, session=None, **settings):
+        session = session or self.session
+        url = "/api/bootcamp-attendance-sessions/{}/".format(session.pk)
+        saved = self.lead_client.put(url + "quiz/", {"questions": QUIZ}, format="json")
+        self.assertEqual(saved.status_code, 200, saved.data)
+        updated = self.lead_client.patch(url, dict({"quiz_status": "published", "quiz_required": True}, **settings), format="json")
+        self.assertEqual(updated.status_code, 200, updated.data)
+        session.refresh_from_db()
+        return saved.data["questions"]
 
-class CredentialTests(AttendanceTestBase):
-    def test_credential_issued_when_lead_approves_registration(self):
-        student, client = make_user("pendingstudent", User.Role.STUDENT)
-        registration = self.register(student, self.bootcamp, status=BootcampRegistration.Status.PENDING)
-        self.assertFalse(BootcampAttendanceCredential.objects.filter(registration=registration).exists())
-        pending_pass = client.get("/api/bootcamp-registrations/{}/attendance-pass/".format(registration.pk))
-        self.assertEqual(pending_pass.status_code, 200)
-        self.assertFalse(pending_pass.data["available"])
-        self.assertIsNone(pending_pass.data["qr_payload"])
 
-        approved = self.lead_client.patch(
-            "/api/bootcamp-registrations/{}/".format(registration.pk), {"status": "approved"}, format="json"
+class SessionQrAndJoinTests(AttendanceTestBase):
+    def test_session_has_a_join_code_and_window_visible_only_to_its_lead(self):
+        body = self.lead_client.get("/api/bootcamp-attendance-sessions/{}/".format(self.session.pk)).data
+        self.assertEqual(len(body["join_code"]), 8)
+        self.assertTrue(body["accepting_joins"])
+        self.assertIsNotNone(body["join_expires_at"])
+        self.assertEqual(self.other_lead_client.get("/api/bootcamp-attendance-sessions/{}/".format(self.session.pk)).status_code, 403)
+        self.assertEqual(self.student_client.get("/api/bootcamp-attendance-sessions/{}/".format(self.session.pk)).status_code, 403)
+
+    def test_student_joins_by_code_link_or_scan_and_gets_a_pass(self):
+        joined = self.join(code=" {}-{} ".format(self.session.join_code[:4], self.session.join_code[4:].lower()))
+        self.assertEqual(joined.status_code, 201, joined.data)
+        self.assertEqual(joined.data["pass"]["status"], "ready")
+        payload = joined.data["pass"]["qr_payload"]
+        self.assertTrue(payload.startswith(PASS_PAYLOAD_PREFIX))
+        # The pass carries only an opaque token: nothing that names the student or bootcamp.
+        for value in (self.student.username, str(self.registration.pk), str(self.bootcamp.pk), "qrstudent"):
+            self.assertNotIn(value, payload[len(PASS_PAYLOAD_PREFIX):])
+        stored = BootcampSessionPass.objects.get(registration=self.registration)
+        self.assertEqual(stored.token_hash, hash_token(parse_pass_payload(payload)))
+        again = self.join(code="https://portal.example/?bootcamp_join={}".format(self.session.join_code), method="link")
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(again.data["result"], "already_joined")
+        self.assertEqual(BootcampSessionPass.objects.count(), 1)
+
+    def test_join_is_refused_for_bad_codes_outsiders_and_unapproved_students(self):
+        self.assertEqual(self.join(code="NOTACODE").status_code, 404)
+        blank = self.student_client.post("/api/bootcamp-attendance/join/", {"code": ""}, format="json")
+        self.assertEqual(blank.status_code, 404)
+        outsider, outsider_client = make_user("outsider", User.Role.STUDENT)
+        self.assertEqual(self.join(client=outsider_client).data["result"], "not_registered")
+        pending, pending_client = make_user("pendingstudent", User.Role.STUDENT)
+        self.register(pending, self.bootcamp, BootcampRegistration.Status.PENDING)
+        self.assertEqual(self.join(client=pending_client).data["result"], "not_approved")
+        self.assertEqual(self.join(client=self.lead_client).status_code, 403)
+
+    def test_join_respects_expiry_deactivation_closing_and_new_codes(self):
+        BootcampAttendanceSession.objects.filter(pk=self.session.pk).update(join_expires_at=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.join().data["result"], "expired")
+        url = "/api/bootcamp-attendance-sessions/{}/".format(self.session.pk)
+        old_code = self.session.join_code
+        renewed = self.lead_client.post(url + "new-code/", {"qr_validity_minutes": 5}, format="json")
+        self.assertEqual(renewed.status_code, 200)
+        self.assertNotEqual(renewed.data["join_code"], old_code)
+        self.assertEqual(self.join(code=old_code).status_code, 404)
+        self.lead_client.patch(url, {"join_active": False}, format="json")
+        self.assertEqual(self.join(code=renewed.data["join_code"]).data["result"], "inactive")
+        self.lead_client.patch(url, {"join_active": True, "status": "closed"}, format="json")
+        self.assertEqual(self.join(code=renewed.data["join_code"]).data["result"], "closed")
+        self.assertEqual(self.other_lead_client.post(url + "new-code/", {}, format="json").status_code, 403)
+
+
+class QuizTests(AttendanceTestBase):
+    def answers(self, questions, right=True):
+        values = {"mcq": 0 if right else 2, "true_false": right, "short_answer": " javascript " if right else "python"}
+        return {str(q["id"]): values[q["kind"]] for q in questions}
+
+    def test_lead_question_validation(self):
+        url = "/api/bootcamp-attendance-sessions/{}/quiz/".format(self.session.pk)
+        for bad in (
+            [{"kind": "mcq", "text": "Q", "options": ["only"], "correct_answer": 0}],
+            [{"kind": "mcq", "text": "Q", "options": ["a", "b"], "correct_answer": 5}],
+            [{"kind": "true_false", "text": "Q", "correct_answer": "yes"}],
+            [{"kind": "short_answer", "text": "Q", "correct_answer": []}],
+            [{"kind": "essay", "text": "Q"}],
+        ):
+            self.assertEqual(self.lead_client.put(url, {"questions": bad}, format="json").status_code, 400, bad)
+        self.assertEqual(self.other_lead_client.put(url, {"questions": QUIZ}, format="json").status_code, 403)
+        publish_empty = self.lead_client.patch(
+            "/api/bootcamp-attendance-sessions/{}/".format(self.session.pk), {"quiz_status": "published"}, format="json"
         )
-        self.assertEqual(approved.status_code, 200, approved.data)
-        self.assertTrue(BootcampAttendanceCredential.objects.filter(registration=registration).exists())
+        self.assertEqual(publish_empty.status_code, 400)
 
-        student_pass = client.get("/api/bootcamp-registrations/{}/attendance-pass/".format(registration.pk))
-        self.assertTrue(student_pass.data["available"])
-        self.assertEqual(student_pass.data["qr_payload"], self.payload(registration))
-        self.assertEqual(student_pass.data["bootcamp"]["title"], self.bootcamp.title)
-        self.assertEqual(student_pass.data["participant_name"], student.full_name)
-
-    def test_credentials_are_unique_opaque_and_stored_only_as_hash(self):
-        students = [make_user("unique{}".format(i), User.Role.STUDENT)[0] for i in range(5)]
-        payloads = {self.payload(self.register(student, self.bootcamp)) for student in students}
-        payloads.add(self.payload(self.registration))
-        self.assertEqual(len(payloads), 6)
-
-        credential = BootcampAttendanceCredential.objects.get(registration=self.registration)
-        payload = credential.qr_payload
-        token = payload[len(QR_PAYLOAD_PREFIX):]
-        self.assertRegex(token, r"^[A-Za-z0-9_-]{43}$")  # 256-bit opaque value
-        for private in (self.student.username, self.student.email, self.student.full_name, self.registration.college_id):
-            self.assertNotIn(private.lower(), payload.lower())
-        self.assertEqual(credential.token_hash, hash_token(token))
-        self.assertNotIn(token, (credential.nonce, credential.token_hash))
-        self.assertNotIn(token.encode(), str(list(BootcampAttendanceCredential.objects.values_list())).encode())
-
-    def test_pass_is_private_to_the_registered_student(self):
-        url = "/api/bootcamp-registrations/{}/attendance-pass/".format(self.registration.pk)
-        _, intruder = make_user("intruder", User.Role.STUDENT)
-        self.assertEqual(intruder.get(url).status_code, 404)
-        self.assertEqual(self.lead_client.get(url).status_code, 403)
-
-    def test_rejected_registration_has_no_pass(self):
-        self.registration.status = BootcampRegistration.Status.REJECTED
-        self.registration.save()
-        response = self.student_client.get(
-            "/api/bootcamp-registrations/{}/attendance-pass/".format(self.registration.pk)
+    def test_mandatory_quiz_gates_the_pass_and_hides_answers(self):
+        self.set_quiz(quiz_pass_mark=100)
+        joined = self.join()
+        self.assertEqual(joined.data["pass"]["status"], "awaiting_quiz")
+        self.assertIsNone(joined.data["pass"]["qr_payload"])
+        started = self.student_client.post("/api/bootcamp-attendance-sessions/{}/quiz/start/".format(self.session.pk))
+        self.assertEqual(started.status_code, 201, started.data)
+        questions = started.data["quiz"]["active_attempt"]["questions"]
+        self.assertEqual(len(questions), 3)
+        self.assertNotIn("correct_answer", str(questions))
+        submitted = self.student_client.post(
+            "/api/bootcamp-attendance-sessions/{}/quiz/submit/".format(self.session.pk),
+            {"answers": self.answers(questions)}, format="json",
         )
-        self.assertFalse(response.data["available"])
-        self.assertIsNone(response.data["qr_payload"])
+        self.assertEqual(submitted.status_code, 200, submitted.data)
+        self.assertEqual(submitted.data["result"]["percentage"], 100.0)
+        self.assertTrue(submitted.data["result"]["passed"])
+        self.assertEqual(submitted.data["pass"]["status"], "ready")
+        self.assertTrue(submitted.data["pass"]["qr_payload"].startswith(PASS_PAYLOAD_PREFIX))
+        # Questions are locked once anyone has attempted the quiz.
+        locked = self.lead_client.put("/api/bootcamp-attendance-sessions/{}/quiz/".format(self.session.pk), {"questions": QUIZ}, format="json")
+        self.assertEqual(locked.status_code, 400)
 
-    def test_pass_reissues_itself_when_attendance_key_changes(self):
-        old_payload = self.payload(self.registration)
-        url = "/api/bootcamp-registrations/{}/attendance-pass/".format(self.registration.pk)
-        day_two = self.create_session(title="Day 2")
-        with override_settings(SLTC_ATTENDANCE_QR_KEY="a-new-attendance-key"):
-            # Verification only uses the stored hash, so a pass already shown keeps working...
-            self.assertEqual(self.scan(old_payload).status_code, 201)
-            # ...and the next time the student opens it, a pass valid under the new key is issued.
-            new_payload = self.student_client.get(url).data["qr_payload"]
-            self.assertNotEqual(new_payload, old_payload)
-            self.assertEqual(self.scan(old_payload, session=day_two).data["result"], "invalid")
-            self.assertEqual(self.scan(new_payload, session=day_two).status_code, 201)
+    def test_quiz_requires_joining_and_failing_uses_up_attempts(self):
+        self.set_quiz(quiz_max_attempts=1, quiz_question_count=2)
+        start_url = "/api/bootcamp-attendance-sessions/{}/quiz/start/".format(self.session.pk)
+        self.assertEqual(self.student_client.post(start_url).status_code, 400)  # not joined yet
+        self.join()
+        questions = self.student_client.post(start_url).data["quiz"]["active_attempt"]["questions"]
+        self.assertEqual(len(questions), 2)
+        failed = self.student_client.post(
+            "/api/bootcamp-attendance-sessions/{}/quiz/submit/".format(self.session.pk),
+            {"answers": self.answers(questions, right=False)}, format="json",
+        )
+        self.assertFalse(failed.data["result"]["passed"])
+        self.assertEqual(failed.data["pass"]["status"], "awaiting_quiz")
+        self.assertEqual(self.student_client.post(start_url).status_code, 400)  # out of attempts
+
+    def test_server_deadline_is_enforced(self):
+        self.set_quiz()
+        self.join()
+        start_url = "/api/bootcamp-attendance-sessions/{}/quiz/start/".format(self.session.pk)
+        questions = self.student_client.post(start_url).data["quiz"]["active_attempt"]["questions"]
+        attempt = BootcampQuizAttempt.objects.get()
+        later = attempt.deadline + timedelta(minutes=2)
+        with mock.patch("sltc_portal.attendance_views.timezone.now", return_value=later):
+            late = self.student_client.post(
+                "/api/bootcamp-attendance-sessions/{}/quiz/submit/".format(self.session.pk),
+                {"answers": self.answers(questions)}, format="json",
+            )
+        self.assertEqual(late.status_code, 200)
+        self.assertTrue(late.data["result"]["late"])
+        self.assertFalse(late.data["result"]["passed"])
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.status, "expired")
+        self.assertEqual(attempt.score, 0)
+
+    def test_overdue_attempt_left_open_is_expired_on_next_visit(self):
+        self.set_quiz(quiz_max_attempts=2)
+        self.join()
+        self.student_client.post("/api/bootcamp-attendance-sessions/{}/quiz/start/".format(self.session.pk))
+        BootcampQuizAttempt.objects.update(deadline=timezone.now() - timedelta(minutes=5))
+        state = self.student_client.get("/api/bootcamp-attendance-sessions/{}/me/".format(self.session.pk)).data
+        self.assertIsNone(state["quiz"]["active_attempt"])
+        self.assertTrue(state["quiz"]["can_start"])  # second attempt still available
+        self.assertEqual(BootcampQuizAttempt.objects.get().status, "expired")
+
+    def test_quiz_closed_by_attempt_period(self):
+        self.set_quiz(quiz_closes_at=(timezone.now() + timedelta(minutes=1)).isoformat())
+        BootcampAttendanceSession.objects.filter(pk=self.session.pk).update(quiz_closes_at=timezone.now() - timedelta(seconds=1))
+        self.join()
+        response = self.student_client.post("/api/bootcamp-attendance-sessions/{}/quiz/start/".format(self.session.pk))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not open", response.data["detail"])
 
 
-class ScanTests(AttendanceTestBase):
-    def test_owner_lead_marks_attendance(self):
-        response = self.scan(self.payload(self.registration))
-        self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(response.data["result"], "marked")
-        self.assertEqual(response.data["participant"]["name"], self.student.full_name)
-        self.assertEqual(response.data["bootcamp"]["title"], self.bootcamp.title)
-        self.assertIsNotNone(response.data["attendance"]["marked_at"])
+class VerificationTests(AttendanceTestBase):
+    def test_lead_scan_marks_once_and_the_pass_is_single_use(self):
+        payload = self.join().data["pass"]["qr_payload"]
+        first = self.scan(payload)
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(first.data["participant"]["registration_id"], self.registration.pk)
         record = BootcampAttendance.objects.get()
-        self.assertEqual((record.status, record.method, record.marked_by), ("present", "camera", self.lead))
+        self.assertEqual((record.method, record.marked_by_id), ("camera", self.lead.pk))
+        self.assertEqual(BootcampSessionPass.objects.get().status, "used")
+        again = self.scan(payload, method="upload")
+        self.assertEqual(again.status_code, 409)
+        self.assertEqual(again.data["result"], "already_marked")
+        self.assertEqual(BootcampAttendance.objects.count(), 1)
         self.registration.refresh_from_db()
         self.assertEqual(self.registration.attendance_status, "present")
 
-    def test_upload_uses_the_same_verification(self):
-        response = self.scan(self.payload(self.registration), method="upload")
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(BootcampAttendance.objects.get().method, "upload")
-        self.assertEqual(self.scan(self.payload(self.registration), method="manual").status_code, 400)
+    def test_forged_wrong_session_wrong_bootcamp_and_expired_passes_are_refused(self):
+        payload = self.join().data["pass"]["qr_payload"]
+        self.assertEqual(self.scan(PASS_PAYLOAD_PREFIX + "A" * 43).data["result"], "invalid")
+        self.assertEqual(self.scan("not a pass").data["result"], "invalid")
+        self.assertEqual(self.scan(payload.replace(PASS_PAYLOAD_PREFIX, "SLTCBC1:")).data["result"], "invalid")
+        day2 = self.create_session(title="Day 2")
+        self.assertEqual(self.scan(payload, session=day2).data["result"], "wrong_session")
+        other_bootcamp = make_bootcamp(self.lead, title="Other")
+        other_session = self.create_session(bootcamp=other_bootcamp)
+        self.assertEqual(self.scan(payload, session=other_session).data["result"], "wrong_bootcamp")
+        BootcampSessionPass.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.scan(payload).data["result"], "expired")
+        self.assertEqual(BootcampAttendance.objects.count(), 0)
 
-    def test_staff_account_may_scan_other_leads_bootcamp(self):
-        _, admin_client = make_user("siteadmin", User.Role.LEAD, is_staff=True)
-        self.assertEqual(self.scan(self.payload(self.registration), client=admin_client).status_code, 201)
-
-    def test_unrelated_lead_and_student_are_refused(self):
-        payload = self.payload(self.registration)
+    def test_incomplete_quiz_and_unrelated_verifiers_are_refused(self):
+        self.set_quiz()
+        self.join()
+        stored = BootcampSessionPass.objects.get()
+        self.assertIsNone(stored.token_hash)  # no pass exists to verify until the quiz is passed
+        # A ready pass verified by another lead or a student through the lead endpoint.
+        BootcampAttendanceSession.objects.filter(pk=self.session.pk).update(quiz_required=False)
+        stored.issue(); stored.save()
+        payload = stored.qr_payload
         self.assertEqual(self.scan(payload, client=self.other_lead_client).status_code, 403)
         self.assertEqual(self.scan(payload, client=self.student_client).status_code, 403)
-        self.assertEqual(BootcampAttendance.objects.count(), 0)
+        # A pass back in awaiting state (e.g. reissued) is reported as incomplete.
+        BootcampSessionPass.objects.update(status="awaiting_quiz")
+        self.assertEqual(self.scan(payload).data["result"], "incomplete")
 
-    def test_invalid_codes_get_one_indistinguishable_answer(self):
-        unknown = QR_PAYLOAD_PREFIX + "A" * 43
-        answers = set()
-        for credential in ("garbage", "", None, 12345, "https://example.com", unknown, unknown[:-1]):
-            response = self.scan(credential)
-            self.assertEqual(response.status_code, 400)
-            self.assertEqual(response.data["result"], "invalid")
-            self.assertNotIn("participant", response.data)
-            answers.add(response.data["detail"])
-        self.assertEqual(len(answers), 1)
+    def test_student_upload_uses_the_same_service_and_is_bound_to_the_student(self):
+        payload = self.join().data["pass"]["qr_payload"]
+        friend, friend_client = make_user("friend", User.Role.STUDENT)
+        self.register(friend, self.bootcamp)
+        self.join(client=friend_client)
+        url = "/api/bootcamp-attendance-sessions/{}/verify-my-pass/".format(self.session.pk)
+        stolen = friend_client.post(url, {"credential": payload}, format="json")
+        self.assertEqual(stolen.data["result"], "wrong_student")
+        BootcampAttendanceSession.objects.filter(pk=self.session.pk).update(allow_student_upload=False)
+        self.assertEqual(self.student_client.post(url, {"credential": payload}, format="json").data["result"], "upload_disabled")
+        BootcampAttendanceSession.objects.filter(pk=self.session.pk).update(allow_student_upload=True)
+        own = self.student_client.post(url, {"credential": payload}, format="json")
+        self.assertEqual(own.status_code, 201, own.data)
+        self.assertEqual(own.data["state"]["attendance"]["method"], "student_upload")
+        self.assertIsNone(BootcampAttendance.objects.get().marked_by_id)
 
-    def test_bare_token_without_prefix_is_accepted(self):
-        token = self.payload(self.registration)[len(QR_PAYLOAD_PREFIX):]
-        self.assertEqual(self.scan(token).status_code, 201)
-
-    def test_code_from_another_bootcamp_is_refused(self):
-        other_bootcamp = make_bootcamp(self.lead, title="Second bootcamp")
-        stranger, _ = make_user("otherparticipant", User.Role.STUDENT)
-        other_registration = self.register(stranger, other_bootcamp)
-        response = self.scan(self.payload(other_registration))
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data["result"], "wrong_bootcamp")
-        self.assertNotIn("participant", response.data)
-        self.assertEqual(BootcampAttendance.objects.count(), 0)
-
-    def test_rejected_and_unapproved_registrations_are_refused(self):
-        for registration_status in ("rejected", "pending"):
-            self.registration.status = registration_status
-            self.registration.save()
-            response = self.scan(self.payload(self.registration))
-            self.assertEqual(response.status_code, 400)
-            self.assertEqual(response.data["result"], "not_eligible")
-        self.assertEqual(BootcampAttendance.objects.count(), 0)
-
-    def test_duplicate_scan_returns_original_record(self):
-        payload = self.payload(self.registration)
-        first = self.scan(payload)
-        second = self.scan(payload, method="upload")
-        self.assertEqual(second.status_code, 409)
-        self.assertEqual(second.data["result"], "already_marked")
-        self.assertEqual(second.data["attendance"]["marked_at"], first.data["attendance"]["marked_at"])
-        self.assertEqual(second.data["attendance"]["method"], "camera")
-        self.assertEqual(BootcampAttendance.objects.count(), 1)
-
-    def test_record_inserted_by_a_concurrent_request_is_reported_not_duplicated(self):
-        # Simulates another device winning the race: the scan view does no pre-check,
-        # so it relies on the unique constraint and must report the existing record.
-        BootcampAttendance.objects.create(
-            session=self.session, registration=self.registration, method="upload", marked_by=self.lead
-        )
-        response = self.scan(self.payload(self.registration))
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.data["result"], "already_marked")
-        self.assertEqual(BootcampAttendance.objects.count(), 1)
-
-    def test_closed_session_refuses_scans_until_reopened(self):
-        url = "/api/bootcamp-attendance-sessions/{}/".format(self.session.pk)
-        closed = self.lead_client.patch(url, {"status": "closed"}, format="json")
-        self.assertEqual(closed.status_code, 200)
-        self.assertIsNotNone(closed.data["closed_at"])
-        response = self.scan(self.payload(self.registration))
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.data["result"], "session_closed")
-        self.assertEqual(BootcampAttendance.objects.count(), 0)
-        self.lead_client.patch(url, {"status": "open"}, format="json")
-        self.assertEqual(self.scan(self.payload(self.registration)).status_code, 201)
-
-    def test_revoked_and_regenerated_credentials(self):
-        old_payload = self.payload(self.registration)
-        url = "/api/bootcamp-registrations/{}/attendance-credential/".format(self.registration.pk)
-        self.assertEqual(self.other_lead_client.post(url, {"action": "revoke"}, format="json").status_code, 403)
-        self.assertEqual(self.student_client.post(url, {"action": "revoke"}, format="json").status_code, 403)
-
-        self.assertEqual(self.lead_client.post(url, {"action": "revoke"}, format="json").status_code, 200)
-        response = self.scan(old_payload)
-        self.assertEqual(response.data["result"], "revoked")
-        pass_view = self.student_client.get(
-            "/api/bootcamp-registrations/{}/attendance-pass/".format(self.registration.pk)
-        )
-        self.assertFalse(pass_view.data["available"])
-        self.assertEqual(pass_view.data["credential_status"], "revoked")
-
-        self.assertEqual(self.lead_client.post(url, {"action": "regenerate"}, format="json").status_code, 200)
-        new_payload = self.payload(self.registration)
-        self.assertNotEqual(new_payload, old_payload)
-        self.assertEqual(self.scan(old_payload).data["result"], "invalid")
-        self.assertEqual(self.scan(new_payload).status_code, 201)
-        self.assertEqual(
-            list(BootcampAttendanceLog.objects.filter(registration=self.registration)
-                 .order_by("id").values_list("action", flat=True)),
-            ["credential_revoked", "credential_regenerated", "marked"],
-        )
-
-    def test_sessions_record_attendance_independently(self):
-        day_two = self.create_session(title="Day 2")
-        payload = self.payload(self.registration)
-        self.assertEqual(self.scan(payload).status_code, 201)
-        self.assertEqual(self.scan(payload, session=day_two).status_code, 201)
-        self.assertEqual(BootcampAttendance.objects.filter(registration=self.registration).count(), 2)
-        day_three = self.create_session(title="Day 3")
-        rows = self.lead_client.get(
-            "/api/bootcamp-attendance-sessions/{}/records/".format(day_three.pk)
-        ).data["participants"]
-        self.assertIsNone(rows[0]["attendance"])
-
-    def test_session_management_is_limited_to_the_owner(self):
-        url = "/api/bootcamps/{}/attendance-sessions/".format(self.bootcamp.pk)
-        self.assertEqual(self.other_lead_client.get(url).status_code, 403)
-        self.assertEqual(
-            self.other_lead_client.post(url, {"title": "X", "session_date": "2026-12-20"}, format="json").status_code,
-            403,
-        )
-        self.assertEqual(self.student_client.get(url).status_code, 403)
-        detail = "/api/bootcamp-attendance-sessions/{}/".format(self.session.pk)
-        self.assertEqual(self.other_lead_client.patch(detail, {"status": "closed"}, format="json").status_code, 403)
-        self.assertEqual(self.other_lead_client.get(detail + "records/").status_code, 403)
-        listed = self.other_lead_client.get("/api/bootcamp-attendance/bootcamps/")
-        self.assertEqual(listed.data, [])
-        own = self.lead_client.get("/api/bootcamp-attendance/bootcamps/").data
-        self.assertEqual([(row["id"], row["approved_registrations"]) for row in own], [(self.bootcamp.pk, 1)])
+    def test_closed_session_refuses_verification(self):
+        payload = self.join().data["pass"]["qr_payload"]
+        self.lead_client.patch("/api/bootcamp-attendance-sessions/{}/".format(self.session.pk), {"status": "closed"}, format="json")
+        self.assertEqual(self.scan(payload).data["result"], "session_closed")
 
 
 class ManualAndReportingTests(AttendanceTestBase):
-    def manual(self, registration, client=None, session=None, **data):
-        session = session or self.session
+    def manual(self, registration, status="present", reason="Phone battery died", client=None):
         return (client or self.lead_client).post(
-            "/api/bootcamp-attendance-sessions/{}/manual/".format(session.pk),
-            dict({"registration": registration.pk}, **data), format="json",
+            "/api/bootcamp-attendance-sessions/{}/manual/".format(self.session.pk),
+            {"registration": registration.pk, "status": status, "reason": reason}, format="json",
         )
 
-    def test_manual_marking_and_audited_correction(self):
-        self.assertEqual(self.manual(self.registration, client=self.other_lead_client).status_code, 403)
-        self.assertEqual(self.manual(self.registration, client=self.student_client).status_code, 403)
-
-        marked = self.manual(self.registration, status="present")
-        self.assertEqual(marked.status_code, 201, marked.data)
-        self.assertEqual(marked.data["attendance"]["method"], "manual")
-        self.assertEqual(self.manual(self.registration, status="present").status_code, 409)
-        self.assertEqual(self.scan(self.payload(self.registration)).status_code, 409)
-
-        no_reason = self.manual(self.registration, status="absent")
-        self.assertEqual(no_reason.status_code, 400)
-        corrected = self.manual(self.registration, status="absent", reason="Scanned the wrong pass")
-        self.assertEqual(corrected.status_code, 200, corrected.data)
+    def test_manual_marking_always_needs_a_reason_and_is_audited(self):
+        self.assertEqual(self.manual(self.registration, reason="").status_code, 400)
+        self.assertEqual(self.manual(self.registration).status_code, 201)
+        self.assertEqual(self.manual(self.registration).status_code, 409)
+        corrected = self.manual(self.registration, status="absent", reason="Left after ten minutes")
         self.assertEqual(corrected.data["result"], "corrected")
         record = BootcampAttendance.objects.get()
-        self.assertEqual(record.status, "absent")
-        log = BootcampAttendanceLog.objects.get(action="corrected")
-        self.assertEqual(log.actor, self.lead)
-        self.assertEqual(log.details, {"from_status": "present", "to_status": "absent", "reason": "Scanned the wrong pass"})
-        self.assertEqual(BootcampAttendance.objects.count(), 1)
+        self.assertEqual((record.status, record.reason), ("absent", "Left after ten minutes"))
+        actions = list(BootcampAttendanceLog.objects.order_by("id").values_list("action", flat=True))
+        self.assertIn("manual_marked", actions)
+        self.assertIn("corrected", actions)
+        log = self.lead_client.get("/api/bootcamps/{}/attendance-log/".format(self.bootcamp.pk)).data
+        self.assertEqual(log[0]["details"]["reason"], "Left after ten minutes")
+        self.assertEqual(self.manual(self.registration, client=self.other_lead_client).status_code, 403)
 
-    def test_manual_marking_validates_registration(self):
-        other_bootcamp = make_bootcamp(self.lead, title="Elsewhere")
-        stranger, _ = make_user("elsewhere", User.Role.STUDENT)
-        foreign = self.register(stranger, other_bootcamp)
-        response = self.manual(foreign)
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.data["result"], "not_registered")
-        pending_student, _ = make_user("pendingone", User.Role.STUDENT)
-        pending = self.register(pending_student, self.bootcamp, status="pending")
-        self.assertEqual(self.manual(pending).data["result"], "not_eligible")
-        bad_id = self.lead_client.post(
-            "/api/bootcamp-attendance-sessions/{}/manual/".format(self.session.pk),
-            {"registration": "abc"}, format="json",
-        )
-        self.assertEqual(bad_id.status_code, 400)
-        self.assertEqual(self.manual(self.registration, status="late").status_code, 400)
+    def test_dashboard_summary_and_lists(self):
+        second, second_client = make_user("second", User.Role.STUDENT)
+        self.register(second, self.bootcamp)
+        pending, _ = make_user("pending", User.Role.STUDENT)
+        self.register(pending, self.bootcamp, BootcampRegistration.Status.PENDING)
+        self.scan(self.join().data["pass"]["qr_payload"])
+        body = self.lead_client.get("/api/bootcamps/{}/attendance-dashboard/".format(self.bootcamp.pk)).data
+        self.assertEqual(body["summary"]["registered"], 2)
+        self.assertEqual(body["summary"]["attended"], 1)
+        self.assertEqual(body["summary"]["absent"], 1)
+        self.assertEqual(body["summary"]["attendance_percentage"], 50.0)
+        self.assertEqual(body["pending_registrations"], 1)
+        rows = {row["username"]: row for row in body["participants"]}
+        self.assertEqual(rows["qrstudent"]["sessions"][str(self.session.pk)], "present")
+        self.assertEqual(rows["second"]["sessions"][str(self.session.pk)], "not_marked")
+        self.assertEqual(self.other_lead_client.get("/api/bootcamps/{}/attendance-dashboard/".format(self.bootcamp.pk)).status_code, 403)
 
-    def test_summary_counts_only_approved_participants(self):
-        students = [make_user("summary{}".format(i), User.Role.STUDENT)[0] for i in range(3)]
-        approved = [self.register(student, self.bootcamp) for student in students[:2]]
-        self.register(students[2], self.bootcamp, status="pending")
-        self.scan(self.payload(self.registration))
-        self.scan(self.payload(approved[0]))
-        self.manual(approved[1], status="absent")
-        data = self.lead_client.get("/api/bootcamp-attendance-sessions/{}/records/".format(self.session.pk)).data
-        self.assertEqual(
-            data["session"]["summary"],
-            {"total_registered": 3, "present": 2, "absent": 1, "attendance_percentage": 66.7},
-        )
-        self.assertEqual(len(data["participants"]), 4)  # pending participant listed, but not counted
+    def test_csv_exports_are_owner_only_and_formula_safe(self):
+        BootcampRegistration.objects.filter(pk=self.registration.pk).update(student_name="=HYPERLINK(1)")
+        self.scan(self.join().data["pass"]["qr_payload"])
+        for url in ("/api/bootcamp-attendance-sessions/{}/export/".format(self.session.pk),
+                    "/api/bootcamps/{}/attendance-export/".format(self.bootcamp.pk)):
+            self.assertEqual(self.other_lead_client.get(url).status_code, 403)
+            response = self.lead_client.get(url)
+            self.assertEqual(response.status_code, 200)
+            rows = list(csv.reader(io.StringIO(response.content.decode("utf-8"))))
+            self.assertIn("'=HYPERLINK(1)", rows[1])
+            self.assertIn("Present", rows[1])
 
-    def test_csv_export_is_owner_only_and_safe(self):
-        hostile, _ = make_user("hostile", User.Role.STUDENT)
-        hostile_registration = self.register(hostile, self.bootcamp)
-        hostile_registration.student_name = "=HYPERLINK(\"http://evil\")"
-        hostile_registration.save()
-        self.scan(self.payload(self.registration))
-        url = "/api/bootcamp-attendance-sessions/{}/export/".format(self.session.pk)
+    def test_student_sees_only_their_own_sessions(self):
+        self.join()
+        mine = self.student_client.get("/api/bootcamp-attendance/my-sessions/").data
+        self.assertEqual([row["session"]["id"] for row in mine], [self.session.pk])
+        self.assertNotIn("join_code", mine[0]["session"])
+        outsider, outsider_client = make_user("outsider", User.Role.STUDENT)
+        self.assertEqual(outsider_client.get("/api/bootcamp-attendance-sessions/{}/me/".format(self.session.pk)).status_code, 403)
+        self.assertEqual(outsider_client.get("/api/bootcamp-attendance/my-sessions/").data, [])
+
+
+class CertificateEligibilityTests(AttendanceTestBase):
+    def certificate_payload(self, user_ids):
+        return {
+            "bootcamp_id": self.bootcamp.pk, "certificate_type": "Participation", "event_name": "x",
+            "title": "Certificate of Participation",
+            "recipients": [{"user_id": uid, "name": "Name {}".format(uid)} for uid in user_ids],
+        }
+
+    def test_eligibility_comes_from_verified_attendance_with_reasons(self):
+        second, second_client = make_user("second", User.Role.STUDENT)
+        second_registration = self.register(second, self.bootcamp)
+        day2 = self.create_session(title="Day 2")
+        self.create_session(title="Optional", counts_for_certificate=False)
+        self.scan(self.join().data["pass"]["qr_payload"])
+        self.scan(self.join(session=day2).data["pass"]["qr_payload"], session=day2)
+        self.scan(self.join(client=second_client).data["pass"]["qr_payload"])
+        url = "/api/bootcamps/{}/certificate-eligibility/".format(self.bootcamp.pk)
+        body = self.lead_client.get(url).data
+        self.assertEqual(body["required_sessions"], 2)
+        self.assertEqual([row["username"] for row in body["eligible"]], ["qrstudent"])
+        self.assertIn("1 of the 2", body["ineligible"][0]["reason"])
+        second_registration.refresh_from_db()
+        self.assertFalse(second_registration.certificate_eligible)
+        relaxed = self.lead_client.patch(url, {"min_sessions_for_certificate": 1}, format="json").data
+        self.assertEqual(sorted(row["username"] for row in relaxed["eligible"]), ["qrstudent", "second"])
         self.assertEqual(self.other_lead_client.get(url).status_code, 403)
-        self.assertEqual(self.student_client.get(url).status_code, 403)
 
-        response = self.lead_client.get(url)
+    def test_certificates_only_for_eligible_students_and_never_duplicated(self):
+        second, _ = make_user("second", User.Role.STUDENT)
+        self.register(second, self.bootcamp)
+        self.scan(self.join().data["pass"]["qr_payload"])
+        refused = self.lead_client.post("/api/certificates/", self.certificate_payload([self.student.pk, second.pk]), format="json")
+        self.assertEqual(refused.status_code, 400)
+        self.assertEqual(Certificate.objects.count(), 0)
+        created = self.lead_client.post("/api/certificates/", self.certificate_payload([self.student.pk]), format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        certificate = Certificate.objects.get()
+        self.assertEqual((certificate.bootcamp_id, certificate.event_name), (self.bootcamp.pk, self.bootcamp.title))
+        repeat = self.lead_client.post("/api/certificates/", self.certificate_payload([self.student.pk]), format="json")
+        self.assertEqual(repeat.data, [])
+        self.assertEqual(Certificate.objects.count(), 1)
+        other = self.other_lead_client.post("/api/certificates/", self.certificate_payload([self.student.pk]), format="json")
+        self.assertEqual(other.status_code, 400)
+        Bootcamp.objects.filter(pk=self.bootcamp.pk).update(certificate_available=False)
+        self.assertEqual(self.lead_client.post("/api/certificates/", self.certificate_payload([self.student.pk]), format="json").status_code, 400)
+
+    def test_registration_eligibility_cannot_be_set_by_hand(self):
+        response = self.lead_client.patch(
+            "/api/bootcamp-registrations/{}/".format(self.registration.pk), {"certificate_eligible": True}, format="json"
+        )
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(response["Content-Type"].startswith("text/csv"))
-        self.assertIn("attachment;", response["Content-Disposition"])
-        rows = list(csv.reader(io.StringIO(response.content.decode("utf-8"))))
-        self.assertEqual(rows[0][3], "Student name")
-        by_name = {row[3]: row for row in rows[1:]}
-        self.assertEqual(by_name[self.student.full_name][10], "Present")
-        self.assertEqual(by_name[self.student.full_name][13], "camera")
-        self.assertEqual(by_name["'=HYPERLINK(\"http://evil\")"][10], "Absent")
+        self.registration.refresh_from_db()
+        self.assertFalse(self.registration.certificate_eligible)
 
-    def test_student_sees_own_attendance_history(self):
-        self.scan(self.payload(self.registration))
-        history = self.student_client.get(
-            "/api/bootcamp-registrations/{}/attendance-pass/".format(self.registration.pk)
-        ).data["history"]
-        self.assertEqual([(row["session"], row["status"]) for row in history], [("Day 1", "present")])
+
+class BootcampEditSafetyTests(AttendanceTestBase):
+    def test_edits_keep_history_safe(self):
+        url = "/api/bootcamps/{}/".format(self.bootcamp.pk)
+        self.assertEqual(self.lead_client.patch(url, {"title": "Renamed"}, format="json").status_code, 200)
+        self.assertEqual(self.lead_client.patch(url, {"max_participants": 0}, format="json").status_code, 200)
+        second, _ = make_user("second", User.Role.STUDENT)
+        self.register(second, self.bootcamp)
+        self.assertEqual(self.lead_client.patch(url, {"max_participants": 1}, format="json").status_code, 400)
+        self.assertEqual(self.lead_client.patch(url, {"is_published": False}, format="json").status_code, 400)
+        self.assertEqual(self.lead_client.delete(url).status_code, 400)
+        past = timezone.now() - timedelta(days=3)
+        Bootcamp.objects.filter(pk=self.bootcamp.pk).update(starts_at=past - timedelta(days=1), ends_at=past)
+        moved = self.lead_client.patch(url, {"ends_at": timezone.now().isoformat()}, format="json")
+        self.assertEqual(moved.status_code, 400)
+        self.assertEqual(BootcampRegistration.objects.filter(bootcamp=self.bootcamp).count(), 2)
+        self.assertEqual(self.student_client.patch(url, {"title": "x"}, format="json").status_code, 403)
+
+    def test_unregistered_bootcamp_can_be_deleted(self):
+        empty = make_bootcamp(self.lead, title="Empty")
+        self.assertEqual(self.lead_client.delete("/api/bootcamps/{}/".format(empty.pk)).status_code, 204)
 
 
 @skipUnless(connection.vendor == "mysql", "Configure an isolated MySQL test database to run InnoDB contention tests.")
 class MySQLConcurrentScanTests(TransactionTestCase):
     reset_sequences = True
 
-    def test_two_devices_scanning_the_same_pass_create_one_record(self):
+    def test_two_devices_verifying_the_same_pass_create_one_record(self):
         lead, _ = make_user("racelead", User.Role.LEAD)
         student, _ = make_user("racestudent", User.Role.STUDENT)
         bootcamp = make_bootcamp(lead)
         registration = BootcampRegistration.objects.create(user=student, bootcamp=bootcamp, status="approved")
-        payload = BootcampAttendanceCredential.issue_for(registration).qr_payload
         session = BootcampAttendanceSession.objects.create(
-            bootcamp=bootcamp, title="Race", session_date=date.today(), created_by=lead
+            bootcamp=bootcamp, title="Race", session_date=date.today(), created_by=lead, join_code="RACECODE",
         )
+        session_pass = BootcampSessionPass(session=session, registration=registration)
+        session_pass.issue()
+        session_pass.save()
+        payload = session_pass.qr_payload
         barrier = Barrier(2)
 
         def scan(_):

@@ -101,6 +101,9 @@ class Bootcamp(ManagedContent):
     eligible_years = JSONTextField(default=list, blank=True)
     max_participants = models.PositiveIntegerField(null=True, blank=True)
     certificate_available = models.BooleanField(default=False)
+    # Verified attendance needed for a certificate: this many sessions marked "counts for
+    # certificate". Empty means every such session.
+    min_sessions_for_certificate = models.PositiveSmallIntegerField(null=True, blank=True)
 
     def registration_open(self):
         now = timezone.now()
@@ -360,14 +363,27 @@ class HackathonRegistration(models.Model):
 
 
 class HackathonFeedbackForm(models.Model):
+    """A dynamic feedback form for one event: a hackathon, a bootcamp or a course.
+
+    The class and table keep their original hackathon names; exactly one of the three
+    event links is set (enforced by a database check constraint).
+    """
+
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         PUBLISHED = "published", "Published"
         CLOSED = "closed", "Closed"
 
     hackathon = models.OneToOneField(
-        Hackathon, on_delete=models.CASCADE, related_name="feedback_form"
+        Hackathon, on_delete=models.CASCADE, related_name="feedback_form", null=True, blank=True
     )
+    bootcamp = models.OneToOneField(
+        Bootcamp, on_delete=models.CASCADE, related_name="feedback_form", null=True, blank=True
+    )
+    course = models.OneToOneField(
+        Course, on_delete=models.CASCADE, related_name="feedback_form", null=True, blank=True
+    )
+    allow_resubmission = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         related_name="hackathon_feedback_forms_created",
@@ -386,6 +402,16 @@ class HackathonFeedbackForm(models.Model):
 
     class Meta:
         ordering = ["-updated_at"]
+        constraints = [
+            models.CheckConstraint(
+                check=(
+                    Q(hackathon__isnull=False, bootcamp__isnull=True, course__isnull=True)
+                    | Q(hackathon__isnull=True, bootcamp__isnull=False, course__isnull=True)
+                    | Q(hackathon__isnull=True, bootcamp__isnull=True, course__isnull=False)
+                ),
+                name="feedback_form_single_event",
+            ),
+        ]
 
 
 class HackathonFeedbackQuestion(models.Model):
@@ -394,6 +420,7 @@ class HackathonFeedbackQuestion(models.Model):
         LONG_ANSWER = "long_answer", "Long Answer"
         SINGLE_CHOICE = "single_choice", "Single Choice"
         MULTIPLE_CHOICE = "multiple_choice", "Multiple Choice"
+        DROPDOWN = "dropdown", "Dropdown"
         RATING = "rating", "Rating"
         YES_NO = "yes_no", "Yes/No"
         EMOJI_RATING = "emoji_rating", "Emoji Rating"
@@ -426,6 +453,8 @@ class HackathonFeedbackResponse(models.Model):
         related_name="hackathon_feedback_responses",
     )
     submitted_at = models.DateTimeField(auto_now_add=True)
+    # Set when a student edits their response on a form that allows resubmission.
+    updated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-submitted_at"]
@@ -698,6 +727,14 @@ class Certificate(models.Model):
         blank=True,
         related_name="certificates",
     )
+    # Bootcamp participation certificates, like course ones, outlive the bootcamp record.
+    bootcamp = models.ForeignKey(
+        Bootcamp,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="certificates",
+    )
     team_name = models.CharField(max_length=120, blank=True)
     award_position = models.CharField(max_length=120, blank=True)
     recipient_name = models.CharField(max_length=160)
@@ -711,7 +748,9 @@ class Certificate(models.Model):
     event_date = models.DateField(null=True, blank=True)
     completion_date = models.DateField(null=True, blank=True)
     issue_date = models.DateField(null=True, blank=True)
-    event_mode = models.CharField(max_length=20, default="Offline")
+    # Hackathon certificates copy Hackathon.venue_or_mode (200) into this field; 240 also fits
+    # Bootcamp.venue_or_mode, the widest venue field.
+    event_mode = models.CharField(max_length=240, default="Offline")
     template = models.CharField(max_length=40, default="classic-gold")
     title = models.CharField(max_length=180)
     description = models.TextField(blank=True)
@@ -736,6 +775,39 @@ class Certificate(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class CertificateSignatory(models.Model):
+    """One signature block printed on a certificate (chosen in "Customize certificate").
+
+    Certificates without rows keep the original two-signature layout from the
+    signatory_* and community_*_signature fields above.
+    """
+
+    class Role(models.TextChoices):
+        COMMUNITY_LEAD = "community_lead", "Community Lead"
+        COMMUNITY_MEMBER = "community_member", "Community Member"
+        HOD = "hod", "Head of the Department"
+        FACULTY_COORDINATOR = "faculty_coordinator", "Faculty Coordinator"
+        PRINCIPAL = "principal", "Principal"
+        COURSE_INSTRUCTOR = "course_instructor", "Course Instructor"
+
+    certificate = models.ForeignKey(Certificate, on_delete=models.CASCADE, related_name="signatories")
+    role = models.CharField(max_length=24, choices=Role.choices)
+    name = models.CharField(max_length=160, blank=True)
+    designation = models.CharField(max_length=160)
+    department = models.CharField(max_length=120, blank=True)
+    signature = models.ImageField(upload_to="certificates/signatures/", blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["certificate", "role"], name="certificate_signatory_unique_role"),
+        ]
+
+    def __str__(self):
+        return "{} on {}".format(self.get_role_display(), self.certificate_id)
 
 
 class CertificateAudit(models.Model):
@@ -817,4 +889,7 @@ from .attendance_models import (  # noqa: E402,F401
     BootcampAttendanceCredential,
     BootcampAttendanceLog,
     BootcampAttendanceSession,
+    BootcampQuizAttempt,
+    BootcampQuizQuestion,
+    BootcampSessionPass,
 )

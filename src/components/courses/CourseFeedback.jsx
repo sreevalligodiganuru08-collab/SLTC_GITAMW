@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { MessageSquareQuote, Star, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
+import FeedbackFormCard from '../feedback/FeedbackFormCard.jsx'
+import FeedbackManager from '../feedback/FeedbackManager.jsx'
 import { EmptyPanel, PACE_LABELS, cohortLabel, dateLabel, jsonBody, useCourseAction, useCourseData } from './courseUtils.jsx'
 
 const RATING_WORDS = { 1: 'Poor', 2: 'Fair', 3: 'Good', 4: 'Very good', 5: 'Excellent' }
@@ -63,7 +65,7 @@ function FeedbackForm({ course, existing, notify, onSaved, onCancel }) {
   return (
     <form className="course-section course-feedback-form" onSubmit={submit}>
       <div className="course-section-heading">
-        <div><span className="portal-kicker">FEEDBACK FORM</span><h3>How is {course.title} going?</h3><p>Your instructor uses this to improve the course. You can update your response at any time.</p></div>
+        <div><span className="portal-kicker">QUICK COURSE RATING</span><h3>How is {course.title} going?</h3><p>Your instructor uses this to improve the course. You can update your response at any time.</p></div>
       </div>
       <div className="course-feedback-ratings">
         <StarRating label="Overall course rating" value={values.rating} onChange={(value) => update('rating', value)} />
@@ -109,7 +111,7 @@ function StudentFeedback({ course, notify }) {
   return (
     <section className="course-section course-feedback-done">
       <div className="course-section-heading">
-        <div><span className="portal-kicker">FEEDBACK FORM</span><h3>Thanks for your feedback</h3><p>Submitted {dateLabel(entry.updated_at)}{entry.is_anonymous ? ' · your name is hidden from the instructor' : ''}.</p></div>
+        <div><span className="portal-kicker">QUICK COURSE RATING</span><h3>Thanks for your feedback</h3><p>Submitted {dateLabel(entry.updated_at)}{entry.is_anonymous ? ' · your name is hidden from the instructor' : ''}.</p></div>
         <button type="button" className="portal-secondary-button" onClick={() => setEditing(true)}>Edit response</button>
       </div>
       <dl className="course-facts">
@@ -138,7 +140,7 @@ function LeadFeedback({ course }) {
     <div className="course-panel-stack">
       <section className="course-section">
         <div className="course-section-heading">
-          <div><span className="portal-kicker">FEEDBACK</span><h3>What students are saying</h3><p>{summary.responses} of {summary.learners} eligible learner{summary.learners === 1 ? '' : 's'} responded.</p></div>
+          <div><span className="portal-kicker">QUICK COURSE RATING</span><h3>What students are saying</h3><p>{summary.responses} of {summary.learners} eligible learner{summary.learners === 1 ? '' : 's'} responded.</p></div>
         </div>
         <div className="hackathon-overview-stats">
           <article><span>Responses</span><strong>{summary.responses}</strong></article>
@@ -203,5 +205,15 @@ function LeadFeedback({ course }) {
 }
 
 export default function CourseFeedback({ course, isLead, notify }) {
-  return isLead ? <LeadFeedback course={course} /> : <StudentFeedback course={course} notify={notify} />
+  // The course's dynamic feedback form (the same system Bootcamps and Hackathons use),
+  // followed by the course's quick rating, which feeds the course rating summary.
+  const basePath = `/api/courses/${course.id}/feedback-form/`
+  return (
+    <div className="course-panel-stack">
+      {isLead
+        ? <FeedbackManager key={course.id} basePath={basePath} eventTitle={course.title} participantsLabel="Eligible learners" exportName={`course-${course.id}-feedback.csv`} />
+        : <FeedbackFormCard key={course.id} basePath={basePath} eventTitle={course.title} />}
+      {isLead ? <LeadFeedback course={course} /> : <StudentFeedback course={course} notify={notify} />}
+    </div>
+  )
 }

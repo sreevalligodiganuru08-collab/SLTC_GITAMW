@@ -24,6 +24,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
+from .certificate_signatories import COURSE_ROLES, attach_signatories, legacy_fields, parse_signatories
 from .academics import COURSE_BRANCHES, COURSE_YEARS, has_academic_profile
 from .course_models import (
     CourseChatMessage,
@@ -52,7 +53,7 @@ from .course_serializers import (
     learner_payload,
 )
 from .curriculum_import import CurriculumReadError, extract_curriculum
-from .models import Certificate, CertificateAudit, Course, Enrollment, User
+from .models import Certificate, CertificateAudit, Course, Enrollment, HackathonFeedbackResponse, User
 from .permissions import IsLead
 from .serializers import EnrollmentSerializer, EnrollmentUpdateSerializer
 from .views import CERTIFICATE_COLLEGE_NAME, build_general_certificate_pdf
@@ -1440,6 +1441,10 @@ def compute_progress(course, students, now=None):
 
     enrollments = {e.user_id: e for e in Enrollment.objects.filter(course=course, user_id__in=student_ids)}
     feedback_ids = set(CourseFeedback.objects.filter(course=course, student_id__in=student_ids).values_list("student_id", flat=True))
+    # Responses to the course's dynamic feedback form count as well as the older fixed form.
+    feedback_ids |= set(HackathonFeedbackResponse.objects.filter(
+        form__course=course, student_id__in=student_ids
+    ).values_list("student_id", flat=True))
     certificates = {}
     for certificate in Certificate.objects.filter(course=course, recipient_id__in=student_ids).exclude(
         status=Certificate.Status.REVOKED
@@ -1687,6 +1692,13 @@ class CourseCertificateListView(APIView):
         second_name = text("second_signatory_name", "Team SLTC")
         second_designation = text("second_signatory_designation", "Student-Led Tech Community")
         achievement = str(request.data.get("achievement_statement") or "").strip()[:300]
+        signatories = parse_signatories(request.data.get("signatories"), COURSE_ROLES)
+        if signatories is not None:
+            chosen = legacy_fields(signatories)
+            signatory_name = chosen["signatory_name"]
+            signatory_designation = chosen["signatory_designation"]
+            second_name = chosen["second_signatory_name"]
+            second_designation = chosen["second_signatory_designation"]
         publish = bool(request.data.get("publish"))
         mode = course_mode(course)
 
@@ -1728,6 +1740,8 @@ class CourseCertificateListView(APIView):
                     status=Certificate.Status.DRAFT,
                     created_by=request.user,
                 )
+                if signatories:
+                    attach_signatories(certificate, signatories)
                 CertificateAudit.objects.create(
                     certificate=certificate, actor=request.user, action="created",
                     details={"recipient_name": learner.full_name, "course_id": course.id},

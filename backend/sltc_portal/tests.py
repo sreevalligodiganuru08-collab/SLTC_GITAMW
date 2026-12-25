@@ -11,7 +11,7 @@ import pymupdf
 from PIL import Image, ImageDraw
 from reportlab.pdfgen import canvas
 
-from .models import Certificate, Course, Enrollment, HackathonRegistration, HackathonSubmission, User
+from .models import Certificate, Course, Enrollment, Hackathon, HackathonRegistration, HackathonSubmission, User
 
 
 class PortalAuthTests(TestCase):
@@ -456,6 +456,41 @@ class PortalAuthTests(TestCase):
             date_block = next(block for block in text_blocks if "Event dates:" in block[4])
             self.assertLess(name_block[3], description_block[1])
             self.assertLess(description_block[3], date_block[1])
+
+    def test_hackathon_certificate_keeps_a_long_venue_or_mode(self):
+        # Hackathon certificates copy venue_or_mode into event_mode, so the column must be as wide.
+        self.assertGreaterEqual(
+            Certificate._meta.get_field("event_mode").max_length,
+            Hackathon._meta.get_field("venue_or_mode").max_length,
+        )
+        lead, lead_client = self.portal_user("venuelead", User.Role.LEAD)
+        student, student_client = self.portal_user("venuestudent", User.Role.STUDENT)
+        hackathon = self.create_hackathon(lead_client)
+        registered = student_client.post(
+            "/api/hackathons/{}/register/".format(hackathon["id"]),
+            {"team_name": "Venue Team", "selected_domain_ids": [hackathon["domains"][0]["id"]]},
+            format="json",
+        )
+        self.assertEqual(registered.status_code, 201, registered.data)
+        # The longest venue a hackathon can hold; the 10 real certificates store 71 characters.
+        venue_limit = Hackathon._meta.get_field("venue_or_mode").max_length
+        prefix = "Mode: Offline,  Venue: GITAMW Engineering College Autonomous, Proddatur"
+        long_venue = (prefix + " - Main Auditorium" * 12)[:venue_limit]
+        Hackathon.objects.filter(pk=hackathon["id"]).update(venue_or_mode=long_venue)
+
+        created = lead_client.post("/api/certificates/", {
+            "certificate_type": "Participation Certificate",
+            "event_name": "Ignored for hackathon certificates",
+            "title": "Participation Certificate",
+            "hackathon_id": hackathon["id"],
+            "recipients": [{"name": student.full_name, "user_id": student.id}],
+        }, format="json")
+
+        self.assertEqual(created.status_code, 201, created.data)
+        certificate = Certificate.objects.get(pk=created.data[0]["id"])
+        self.assertEqual(len(long_venue), venue_limit)
+        self.assertEqual(certificate.event_mode, long_venue)
+
     def test_problem_statements_are_lead_managed_and_student_filtered(self):
         lead, lead_client = self.portal_user("problemlead", User.Role.LEAD)
         student, student_client = self.portal_user("problemstudent", User.Role.STUDENT)

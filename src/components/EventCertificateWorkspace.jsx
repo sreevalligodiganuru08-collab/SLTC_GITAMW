@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Award, Download, Maximize2, Minimize2, Search, Send, X } from 'lucide-react'
+import { Award, Download, Maximize2, Minimize2, Search, Send } from 'lucide-react'
 import { portalApi } from '../lib/portalApi.js'
+import { defaultSignatories, previewSignatories, signatoriesPayload, signatoryProblem } from '../lib/certificateSignatories.js'
+import SignatoryPicker, { SignatoryFooter } from './certificates/SignatoryPicker.jsx'
 
 const types = [
   ['Participation', 'Participation Certificate'],
@@ -64,9 +66,8 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
   const [issueDate, setIssueDate] = useState(localDateValue)
   const [replace, setReplace] = useState(false)
   const [previewFullscreen, setPreviewFullscreen] = useState(false)
-  const [leadSignature, setLeadSignature] = useState('')
-  const [memberSignature, setMemberSignature] = useState('')
-  const [signatureUploading, setSignatureUploading] = useState('')
+  const [signatories, setSignatories] = useState(() => defaultSignatories())
+  const [signatureUploading, setSignatureUploading] = useState(false)
 
   useEffect(() => {
     if (!previewFullscreen) return undefined
@@ -107,29 +108,6 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
     setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id])
   }
 
-  async function uploadSignature(kind, file) {
-    const setSignature = kind === 'lead' ? setLeadSignature : setMemberSignature
-    if (!file) {
-      setSignature('')
-      return
-    }
-    setError('')
-    setSignatureUploading(kind)
-    try {
-      const formData = new FormData()
-      formData.append('signature_file', file)
-      const result = await portalApi('/api/certificate-signature-preview/', {
-        method: 'POST',
-        body: formData,
-      })
-      setSignature(result.data)
-    } catch (uploadError) {
-      setError(uploadError.message)
-    } finally {
-      setSignatureUploading('')
-    }
-  }
-
   function buildRecipients() {
     if (recipientMode === 'team') {
       return teams.filter((team) => selectedIds.includes(team.id)).flatMap((team) =>
@@ -156,6 +134,8 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
     setNotice('')
     const recipients = buildRecipients()
     if (!recipients.length) return setError('Select at least one eligible recipient.')
+    const signatureProblem = signatoryProblem(signatories)
+    if (signatureProblem) return setError(signatureProblem)
     setBusy(true)
     try {
       const title = certificateHeading.trim() || (
@@ -180,8 +160,7 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
           signatory_designation: 'Community Lead',
           second_signatory_name: 'Community Member',
           second_signatory_designation: 'Community Member',
-          community_lead_signature_data: leadSignature,
-          community_member_signature_data: memberSignature,
+          signatories: signatoriesPayload(signatories),
           replace,
         }),
       })
@@ -282,23 +261,7 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
                 <label>Short message <span className="event-certificate-optional">Optional</span><textarea rows={2} value={customMessage} maxLength={300} onChange={(event) => setCustomMessage(event.target.value)} placeholder="Add a short personalized message" /></label>
                 <label>Issue date<input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label>
                 {/Winner|Prize|Runner/.test(certificateType) && <label>Position or award<input value={awardPosition} onChange={(event) => setAwardPosition(event.target.value)} placeholder="e.g. First Prize" /></label>}
-                <fieldset className="event-certificate-signatures">
-                  <legend>Authorized signatures</legend>
-                  <p>Upload a transparent PNG or a PDF. For PDFs, the first page is used.</p>
-                  <div className="event-certificate-signature-fields">
-                    {[
-                      ['lead', 'Community Lead', leadSignature],
-                      ['member', 'Community Member', memberSignature],
-                    ].map(([kind, label, signature]) => (
-                      <label key={kind} className="event-certificate-signature-upload">
-                        <span>{label}</span>
-                        <input type="file" accept="image/png,application/pdf,.pdf,.png" disabled={signatureUploading === kind} onChange={(event) => { uploadSignature(kind, event.target.files?.[0]); event.target.value = '' }} />
-                        {signature && <span className="event-certificate-signature-ready"><img src={signature} alt={`${label} signature preview`} /><button type="button" aria-label={`Remove ${label} signature`} onClick={() => uploadSignature(kind, null)}><X size={14} /></button></span>}
-                      </label>
-                    ))}
-                  </div>
-                  {signatureUploading && <small className="event-certificate-signature-status">Preparing {signatureUploading === 'lead' ? 'Community Lead' : 'Community Member'} signature…</small>}
-                </fieldset>
+                <SignatoryPicker value={signatories} onChange={setSignatories} onUploadingChange={setSignatureUploading} />
                 <label className="event-certificate-replace"><input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} /> Replace existing matching certificates</label>
               </div>
             </section>
@@ -306,7 +269,7 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
           </div>
           <aside className={`certificate-preview-panel event-certificate-preview-panel${previewFullscreen ? ' is-fullscreen' : ''}`} role={previewFullscreen ? 'dialog' : undefined} aria-modal={previewFullscreen || undefined} aria-label={previewFullscreen ? 'Fullscreen certificate preview' : undefined}>
             <div className="event-certificate-preview-heading"><div><span className="portal-kicker">LIVE PREVIEW</span><strong>{templates.find(([id]) => id === template)?.[1]}</strong></div><div className="event-certificate-preview-actions"><button type="button" className="portal-secondary-button" onClick={() => setPreviewFullscreen((open) => !open)}><span>{previewFullscreen ? 'Exit full screen' : 'Full screen'}</span>{previewFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button><button type="button" className="portal-secondary-button" onClick={() => { setPreviewFullscreen(false); setTab('templates') }}>Choose template</button></div></div>
-            <CertificatePreview name={previewName} type={certificateHeading || certificateType} event={dashboard.event} template={template} awardPosition={awardPosition} message={customMessage} issueDate={readableDate(issueDate)} teamId={previewTeamId} leadSignature={leadSignature} memberSignature={memberSignature} />
+            <CertificatePreview name={previewName} type={certificateHeading || certificateType} event={dashboard.event} template={template} awardPosition={awardPosition} message={customMessage} issueDate={readableDate(issueDate)} teamId={previewTeamId} signatories={previewSignatories(signatories)} />
             <p className="event-certificate-preview-note">A unique certificate ID is assigned when you generate certificates. The preview displays your selected issue date.</p>
           </aside>
         </section>
@@ -333,7 +296,7 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
   )
 }
 
-function CertificatePreview({ name, type, event, template, awardPosition, message, issueDate, teamId, leadSignature, memberSignature }) {
+function CertificatePreview({ name, type, event, template, awardPosition, message, issueDate, teamId, signatories = [] }) {
   const certificateMessage = message?.trim().replace(/[.!?]+$/, '') || 'is hereby recognized for outstanding participation and contribution'
   const dates = eventDateLabel(event.start_date, event.end_date)
   return (
@@ -354,15 +317,7 @@ function CertificatePreview({ name, type, event, template, awardPosition, messag
           {awardPosition && <p className="certificate-achievement">Awarded: {awardPosition}</p>}
           {dates && <p className="certificate-event-date">Event dates: {dates}</p>}
         </div>
-        <div className="certificate-footer">
-          <div className="certificate-signature"><i aria-hidden="true">{leadSignature && <img src={leadSignature} alt="" />}</i><strong>Community Lead</strong><span>Community Lead</span></div>
-          <div className="certificate-id">
-            {teamId && <span>Team ID: {teamId}</span>}
-            <strong>Assigned on generation</strong>
-            <span>Issue date: {issueDate || 'Not selected'}</span>
-          </div>
-          <div className="certificate-signature"><i aria-hidden="true">{memberSignature && <img src={memberSignature} alt="" />}</i><strong>Community Member</strong><span>Community Member</span></div>
-        </div>
+        <SignatoryFooter rows={signatories} idLine={[teamId && `Team ID: ${teamId}`, 'Certificate ID assigned on generation', `Issue date: ${issueDate || 'Not selected'}`].filter(Boolean).join('  ·  ')} />
       </div>
     </div>
   )

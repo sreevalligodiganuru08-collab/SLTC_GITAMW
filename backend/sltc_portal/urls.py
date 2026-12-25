@@ -8,6 +8,7 @@ from .views import (
     AnalyticsView,
     AnnouncementDetailView,
     AnnouncementListCreateView,
+    BootcampBannerView,
     BootcampDetailView,
     BootcampFeedbackView,
     BootcampListCreateView,
@@ -17,11 +18,6 @@ from .views import (
     CsrfView,
     CurrentUserView,
     HackathonDetailView,
-    HackathonFeedbackCloseView,
-    HackathonFeedbackManageView,
-    HackathonFeedbackPublishView,
-    HackathonFeedbackResponseDetailView,
-    HackathonFeedbackResponsesView,
     HackathonListCreateView,
     HackathonRegisterView,
     HackathonRegistrationListView,
@@ -57,7 +53,6 @@ from .views import (
     RegisterView,
     StudentListView,
     StudentDetailView,
-    StudentHackathonFeedbackView,
     CertificateListCreateView,
     CertificateSignaturePreviewView,
     CertificateDetailView,
@@ -75,6 +70,16 @@ from .views import (
 )
 
 
+from .feedback_views import (
+    FeedbackCloseView,
+    FeedbackExportView,
+    FeedbackManageView,
+    FeedbackPublishView,
+    FeedbackResponseDetailView,
+    FeedbackResponsesView,
+    StudentFeedbackView,
+)
+
 urlpatterns = [
     path("auth/csrf/", CsrfView.as_view(), name="csrf"),
     path("auth/register/", RegisterView.as_view(), name="register"),
@@ -91,18 +96,13 @@ urlpatterns = [
     path("certificates/verify/<str:certificate_id>/", CertificateVerificationView.as_view(), name="certificate-verification"),
     path("bootcamps/", BootcampListCreateView.as_view(), name="bootcamps"),
     path("bootcamps/<int:pk>/", BootcampDetailView.as_view(), name="bootcamp-detail"),
+    path("bootcamps/<int:pk>/banner/", BootcampBannerView.as_view(), name="bootcamp-banner"),
     path("bootcamps/<int:pk>/register/", BootcampRegisterView.as_view(), name="bootcamp-register"),
     path("bootcamp-registrations/", BootcampRegistrationListView.as_view(), name="bootcamp-registrations"),
     path("bootcamp-registrations/<int:pk>/", BootcampRegistrationDetailView.as_view(), name="bootcamp-registration-detail"),
     path("bootcamp-feedback/", BootcampFeedbackView.as_view(), name="bootcamp-feedback"),
     path("hackathons/", HackathonListCreateView.as_view(), name="hackathons"),
     path("hackathons/<int:pk>/", HackathonDetailView.as_view(), name="hackathon-detail"),
-    path("hackathons/<int:pk>/feedback/", HackathonFeedbackManageView.as_view(), name="hackathon-feedback"),
-    path("hackathons/<int:pk>/feedback/publish/", HackathonFeedbackPublishView.as_view(), name="hackathon-feedback-publish"),
-    path("hackathons/<int:pk>/feedback/close/", HackathonFeedbackCloseView.as_view(), name="hackathon-feedback-close"),
-    path("hackathons/<int:pk>/feedback/responses/", HackathonFeedbackResponsesView.as_view(), name="hackathon-feedback-responses"),
-    path("hackathons/<int:pk>/feedback/responses/<int:response_id>/", HackathonFeedbackResponseDetailView.as_view(), name="hackathon-feedback-response-detail"),
-    path("hackathons/<int:pk>/feedback/respond/", StudentHackathonFeedbackView.as_view(), name="student-hackathon-feedback"),
     path("hackathons/<int:pk>/register/", HackathonRegisterView.as_view(), name="hackathon-register"),
     path("hackathons/<int:pk>/submissions/", HackathonSubmitView.as_view(), name="hackathon-submit"),
     path("hackathons/<int:pk>/teams/", HackathonTeamListView.as_view(), name="hackathon-teams"),
@@ -151,3 +151,25 @@ urlpatterns += course_urlpatterns
 
 # QR-code bootcamp attendance (sessions, scanning, corrections, CSV export, student passes).
 urlpatterns += attendance_urlpatterns
+
+# Dynamic feedback forms. The hackathon routes and names are unchanged; bootcamps and courses
+# use the same views ("courses/<pk>/feedback/" already serves the older fixed course form).
+for _prefix, _kind, _name in (
+    ("hackathons/<int:pk>/feedback/", "hackathons", "hackathon"),
+    ("bootcamps/<int:pk>/feedback/", "bootcamps", "bootcamp"),
+    ("courses/<int:pk>/feedback-form/", "courses", "course"),
+):
+    _kwargs = {"kind": _kind}
+    urlpatterns += [
+        path(_prefix, FeedbackManageView.as_view(), _kwargs, name=_name + "-feedback"
+             if _kind != "courses" else "course-feedback-form"),
+        path(_prefix + "publish/", FeedbackPublishView.as_view(), _kwargs, name=_name + "-feedback-publish"),
+        path(_prefix + "reopen/", FeedbackPublishView.as_view(), _kwargs, name=_name + "-feedback-reopen"),
+        path(_prefix + "close/", FeedbackCloseView.as_view(), _kwargs, name=_name + "-feedback-close"),
+        path(_prefix + "responses/", FeedbackResponsesView.as_view(), _kwargs, name=_name + "-feedback-responses"),
+        path(_prefix + "responses/export/", FeedbackExportView.as_view(), _kwargs, name=_name + "-feedback-export"),
+        path(_prefix + "responses/<int:response_id>/", FeedbackResponseDetailView.as_view(), _kwargs,
+             name=_name + "-feedback-response-detail"),
+        path(_prefix + "respond/", StudentFeedbackView.as_view(), _kwargs,
+             name=("student-" + _name + "-feedback")),
+    ]
