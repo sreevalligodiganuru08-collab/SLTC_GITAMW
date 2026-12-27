@@ -33,6 +33,7 @@ import CertificateWorkspace from './CertificateWorkspace.jsx'
 import CourseWorkspace from './courses/CourseWorkspace.jsx'
 import CourseEditor from './courses/CourseEditor.jsx'
 import BootcampWorkspace from './BootcampWorkspace.jsx'
+import { PushPrompt, PushSettings, PushToasts } from './notifications/PushCenter.jsx'
 
 const studentNavigation = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -475,6 +476,9 @@ export default function PortalDashboard() {
 
   const isLead = user?.role === 'lead'
   const navigation = isLead ? leadNavigation : studentNavigation
+  const openFromNotification = useCallback((tab) => {
+    if (navigation.some((item) => item.id === tab)) setActiveTab(tab)
+  }, [navigation])
   const clearCourseFocus = useCallback(() => setFocusCourseId(null), [])
   // Fetches only the bootcamp registrations, so the lead's list can be polled cheaply.
   const refreshBootcampRegistrations = useCallback(async () => {
@@ -538,6 +542,14 @@ export default function PortalDashboard() {
           setBootcampJoinCode(pendingJoin)
           setActiveTab('bootcamps')
         }
+        // A tapped pop-up notification opens /portal?open=<tab> (see App.jsx).
+        let openTab = ''
+        try {
+          openTab = sessionStorage.getItem('sltc-open-tab') || ''
+          sessionStorage.removeItem('sltc-open-tab')
+        } catch { /* storage unavailable */ }
+        const allowedTabs = (currentUser.role === 'lead' ? leadNavigation : studentNavigation).map((item) => item.id)
+        if (openTab && !pendingJoin && allowedTabs.includes(openTab)) setActiveTab(openTab)
         if (!['student', 'lead'].includes(pathRole)) {
           navigate(`/portal/${currentUser.role}`, { replace: true })
         }
@@ -1315,6 +1327,7 @@ export default function PortalDashboard() {
                     {data.announcements.length
                       ? data.announcements.slice(0, 4).map((item) => <button key={item.id} onClick={() => { setActiveTab('announcements'); setNotificationsOpen(false) }}>{item.title}<small>{formatDate(item.created_at)}</small></button>)
                       : <p>No new announcements.</p>}
+                    <PushSettings />
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -1327,7 +1340,9 @@ export default function PortalDashboard() {
           </div>
         </header>
 
+        <PushToasts onOpenTab={openFromNotification} />
         <div className="portal-content">
+          <PushPrompt />
           <motion.div
             key={`${activeTab}-${editor?.type || 'content'}`}
             className="portal-page"

@@ -1,0 +1,13 @@
+{
+  "name": "SLTC Member Portal",
+  "short_name": "SLTC",
+  "description": "Student-Led Tech Community portal: courses, bootcamps, hackathons and alerts.",
+  "start_url": "/portal",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#071b3a",
+  "theme_color": "#102a52",
+  "icons": [
+    { "src": "/assets/sltc-symbol.png", "type": "image/png", "sizes": "any", "purpose": "any" }
+  ]
+}

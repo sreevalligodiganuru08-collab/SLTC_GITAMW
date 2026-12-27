@@ -450,16 +450,18 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
     )
   }
 
+  // Only bootcamp certificates belong here; hackathon and course ones stay in their portals.
+  const bootcampCertificates = (certificates || []).filter((certificate) => certificate.bootcamp_id)
   const studentTabs = [['explore', 'Explore'], ['registrations', 'My Registrations'], ['attendance', 'Attendance'], ['feedback', 'Feedback'], ['certificates', 'Certificates']]
   const leadTabs = [['manage', 'Bootcamps'], ['create', 'Create Bootcamp'], ['registrations', 'All Registrations']]
 
   return (
     <div className="bootcamp-module">
-      <div className="bootcamp-subnav">
+      <nav className="hackathon-workspace-tabs bootcamp-subnav" aria-label="Bootcamp tabs">
         {(isLead ? leadTabs : studentTabs).map(([id, label]) => (
-          <button key={id} type="button" className={tab === id ? 'active' : ''} onClick={() => { setTab(id); setSelected(null); setError(''); setNotice('') }}>{label}</button>
+          <button key={id} type="button" className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); setSelected(null); setError(''); setNotice('') }}>{label}</button>
         ))}
-      </div>
+      </nav>
       {alert}
 
       {(tab === 'explore' || (isLead && tab === 'manage')) && (
@@ -586,10 +588,10 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
       )}
 
       {tab === 'certificates' && !isLead && (
-        (certificates || []).length ? (
-          <div className="ep-card-grid">{certificates.map((certificate) => (
+        bootcampCertificates.length ? (
+          <div className="ep-card-grid">{bootcampCertificates.map((certificate) => (
             <article className="ep-section" key={certificate.id}>
-              <span className="portal-kicker">{certificate.bootcamp_id ? 'BOOTCAMP CERTIFICATE' : 'CERTIFICATE'}</span>
+              <span className="portal-kicker">BOOTCAMP CERTIFICATE</span>
               <h4>{certificate.event_name}</h4>
               <p className="ep-small">{certificate.recipient_name} · {certificate.certificate_id}</p>
               <a className="portal-primary-button" href={`/api/general-certificates/${certificate.id}/download/`} target="_blank" rel="noreferrer"><Download size={15} /> Download</a>

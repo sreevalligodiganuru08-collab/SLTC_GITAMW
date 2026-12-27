@@ -645,7 +645,20 @@ class EvaluationHistory(models.Model):
         ordering = ["-created_at"]
 
 
+class NotificationQuerySet(models.QuerySet):
+    """bulk_create skips post_save, so push delivery hooks in here as well (see push.py)."""
+
+    def bulk_create(self, objs, *args, **kwargs):
+        created = super().bulk_create(objs, *args, **kwargs)
+        from .push import notifications_created
+
+        notifications_created(created)
+        return created
+
+
 class HackathonNotification(models.Model):
+    objects = NotificationQuerySet.as_manager()
+
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="hackathon_notifications"
     )
@@ -661,6 +674,26 @@ class HackathonNotification(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class WebPushSubscription(models.Model):
+    """A browser (phone or laptop) that agreed to receive pop-up notifications."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="push_subscriptions")
+    endpoint = models.TextField()
+    endpoint_hash = models.CharField(max_length=64, unique=True)
+    p256dh = models.CharField(max_length=255)
+    auth = models.CharField(max_length=255)
+    user_agent = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+    failure_count = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return "Push device of {}".format(self.user_id)
 
 
 class HackathonCertificate(models.Model):

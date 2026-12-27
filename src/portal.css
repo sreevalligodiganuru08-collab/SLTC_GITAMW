@@ -3181,9 +3181,8 @@
 .bootcamp-module{display:grid;gap:18px}
 .bootcamp-module input[type="checkbox"],.bootcamp-module input[type="radio"]{flex:0 0 auto;width:16px;height:16px;min-width:16px;min-height:0;margin:0;padding:0;accent-color:#c99a35;cursor:pointer}
 .bootcamp-check{gap:8px}
-.bootcamp-subnav{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #e5e7eb;padding-bottom:10px}
-.bootcamp-subnav button{border:0;background:transparent;color:#667085;padding:9px 12px;border-radius:8px;font-weight:700;cursor:pointer}
-.bootcamp-subnav button.active{background:#eef4ff;color:#234b86}
+/* Bootcamp tabs share the hackathon tab style (.hackathon-workspace-tabs). */
+.bootcamp-subnav button{cursor:pointer}
 .bootcamp-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .bootcamp-metrics article{background:#fff;border:1px solid #e7eaf0;border-radius:14px;padding:18px;display:flex;flex-direction:column}
 .bootcamp-metrics strong{font-size:24px;color:#183b66}.bootcamp-metrics span{color:#667085;font-size:13px;margin-top:4px}

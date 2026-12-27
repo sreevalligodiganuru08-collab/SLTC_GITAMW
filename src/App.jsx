@@ -46,6 +46,14 @@ export default function App() {
     }
     return <Navigate to="/portal" replace />
   }
+  // A tapped pop-up notification opens /portal?open=<tab>; the portal switches to that tab.
+  const openTab = location.pathname.startsWith('/portal') ? new URLSearchParams(location.search).get('open') : null
+  if (openTab) {
+    if (/^[a-z]{1,20}$/.test(openTab)) {
+      try { sessionStorage.setItem('sltc-open-tab', openTab) } catch { /* storage unavailable */ }
+    }
+    return <Navigate to="/portal" replace />
+  }
   if (location.pathname === '/reset-password') return <PasswordResetPage />
   if (location.pathname.startsWith('/portal')) {
     return (

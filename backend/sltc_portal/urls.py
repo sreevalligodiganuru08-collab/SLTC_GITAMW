@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .push_views import PushConfigView, PushSubscriptionView, PushTestView
 from .attendance_urls import urlpatterns as attendance_urlpatterns
 from .course_urls import urlpatterns as course_urlpatterns
 
@@ -90,6 +91,9 @@ urlpatterns = [
     path("auth/me/", CurrentUserView.as_view(), name="current-user"),
     path("profile/", ProfileView.as_view(), name="profile"),
     path("certificates/", CertificateListCreateView.as_view(), name="certificates"),
+    path("push/config/", PushConfigView.as_view(), name="push-config"),
+    path("push/subscriptions/", PushSubscriptionView.as_view(), name="push-subscriptions"),
+    path("push/test/", PushTestView.as_view(), name="push-test"),
     path("certificate-signature-preview/", CertificateSignaturePreviewView.as_view(), name="certificate-signature-preview"),
     path("certificates/<int:pk>/", CertificateDetailView.as_view(), name="certificate-detail"),
     path("general-certificates/<int:pk>/download/", CertificateDownloadView.as_view(), name="certificate-pdf"),

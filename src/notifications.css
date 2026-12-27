@@ -1,0 +1,62 @@
+/* SLTC pop-up alerts: the opt-in prompt, bell-menu settings and in-app toasts. */
+.push-prompt { position: relative; display: flex; align-items: center; gap: 14px; margin: 0 0 18px; padding: 14px 16px; border: 1px solid rgba(201,154,53,.45); border-radius: 14px; color: #fffefa; background: linear-gradient(120deg, #071b3a, #102a52 60%, #1d3d6e); box-shadow: 0 12px 30px rgba(7,27,58,.18); overflow: hidden; }
+.push-prompt > div { min-width: 0; flex: 1; }
+.push-prompt strong { display: block; color: #eac66d; font-size: 15px; }
+.push-prompt p { margin: 3px 0 0; color: rgba(255,254,250,.86); font-size: 13px; line-height: 1.45; }
+.push-prompt.is-hint, .push-prompt.is-done { border-color: rgba(201,154,53,.7); }
+.push-prompt-bell { display: grid; width: 44px; height: 44px; flex: 0 0 44px; place-items: center; border-radius: 50%; background: rgba(234,198,109,.16); font-size: 24px; }
+.push-prompt-bell.wiggle { animation: push-wiggle 2.6s ease-in-out infinite; transform-origin: 50% 10%; }
+.push-prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.push-prompt-actions .portal-primary-button { background: #c99a35; border-color: #c99a35; color: #071b3a; }
+.push-later { border: 0; background: transparent; color: rgba(255,254,250,.8); font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.push-error { color: #ffd4c2 !important; }
+.push-close { display: grid; width: 26px; height: 26px; flex: 0 0 26px; place-items: center; border: 0; border-radius: 7px; color: inherit; background: rgba(255,255,255,.12); cursor: pointer; }
+
+.push-settings { display: grid; gap: 7px; margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(16,42,82,.1); }
+.push-settings-head { display: grid; gap: 2px; }
+.push-settings-head strong { color: #102a52; font-size: 13px; }
+.push-settings-head small, .push-settings-message, .push-settings-label { color: #68758a; font-size: 11.5px; }
+.push-try { display: flex; flex-wrap: wrap; gap: 6px; }
+.push-settings .push-try button, .push-settings .push-toggle { display: inline-flex; width: auto; margin: 0; text-align: left; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid rgba(16,42,82,.14); border-radius: 999px; color: #102a52; background: #fffefa; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.push-settings .push-try button:hover, .push-settings .push-toggle:hover { border-color: #c99a35; background: #fff6df; }
+.push-settings .push-toggle { width: fit-content; }
+.push-settings .push-toggle.is-on { color: #071b3a; border-color: #c99a35; background: #eac66d; }
+
+.push-toasts { position: fixed; top: 84px; right: 18px; z-index: 1200; display: grid; gap: 10px; width: min(380px, calc(100vw - 28px)); pointer-events: none; }
+.push-toast { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 14px; border: 1px solid rgba(16,42,82,.14); border-left: 5px solid #102a52; border-radius: 14px; color: #071b3a; background: #fffefa; box-shadow: 0 18px 40px rgba(7,27,58,.22); overflow: visible; pointer-events: auto; }
+.push-toast-emoji { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 12px; background: #f3efe3; font-size: 21px; }
+.push-toast-body { display: grid; gap: 2px; min-width: 0; flex: 1; padding: 0; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
+.push-toast-body small { color: #9a7424; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.push-toast-body strong { font-size: 14px; }
+.push-toast-body span { color: #3d4a60; font-size: 12.5px; line-height: 1.4; }
+.push-toast-body em { color: #68758a; font-size: 12px; }
+.push-toast .push-close { color: #102a52; background: rgba(16,42,82,.06); }
+.push-toast-timer { position: absolute; right: 12px; bottom: 5px; left: 12px; height: 3px; border-radius: 3px; background: currentColor; opacity: .25; transform-origin: left; animation: push-timer linear forwards; }
+
+.push-toast.mood-urgent { border-color: rgba(201,62,40,.45); border-left-color: #c93e28; background: linear-gradient(135deg, #fff6f2, #fffefa); }
+.push-toast.mood-urgent .push-toast-emoji { background: #ffe1d8; animation: push-pulse 1.1s ease-in-out infinite; }
+.push-toast.mood-urgent .push-toast-body small { color: #c93e28; }
+.push-toast.mood-celebrate { border-left-color: #c99a35; background: linear-gradient(135deg, #fff8e6, #fffefa); }
+.push-toast.mood-celebrate .push-toast-emoji { background: #f8e7b8; animation: push-bounce 1s ease-in-out 3; }
+.push-toast.mood-heads_up { border-left-color: #eac66d; }
+.push-toast.mood-info { border-left-color: #2f6fd6; }
+.push-toast.mood-info .push-toast-body small { color: #2f6fd6; }
+.push-toast.mood-gentle { border-left-color: #9aa6b8; }
+
+.push-confetti { position: absolute; top: 18px; left: 30px; width: 0; height: 0; pointer-events: none; }
+.push-confetti i { position: absolute; width: 7px; height: 11px; border-radius: 2px; }
+.push-prompt .push-confetti { top: 50%; left: 40px; }
+
+@keyframes push-wiggle { 0%, 70%, 100% { transform: rotate(0); } 74% { transform: rotate(16deg); } 78% { transform: rotate(-14deg); } 82% { transform: rotate(10deg); } 86% { transform: rotate(-6deg); } }
+@keyframes push-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(201,62,40,.45); } 50% { box-shadow: 0 0 0 8px rgba(201,62,40,0); } }
+@keyframes push-bounce { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-7px) scale(1.08); } }
+@keyframes push-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+@media (max-width: 640px) {
+  .push-prompt { flex-wrap: wrap; }
+  .push-prompt-actions { width: 100%; }
+  .push-toasts { top: 70px; right: 10px; left: 10px; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .push-prompt-bell.wiggle, .push-toast-emoji, .push-toast-timer { animation: none !important; }
+}

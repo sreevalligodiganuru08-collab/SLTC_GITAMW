@@ -4,3 +4,4 @@ djangorestframework==3.18.3
 PyMySQL==1.2.4
 reportlab==5.1.2
 PyMuPDF==1.28.2
+pywebpush==1.14.1
