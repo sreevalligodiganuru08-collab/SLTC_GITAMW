@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { BellRing, BellOff, X } from 'lucide-react'
 import '../../notifications.css'
+import { portalApi } from '../../lib/portalApi.js'
 import {
-  MOOD_STYLES, currentSubscription, disablePush, enablePush, moodOf, pushSupport, registerWorker,
-  sendTestPush, syncSubscription, tabFromUrl,
+  INBOX_REFRESH, MOOD_STYLES, TOAST_EVENT, currentSubscription, disablePush, enablePush, moodOf, pushSupport,
+  registerWorker, sendTestPush, syncSubscription, tabFromUrl, toastKey,
 } from '../../lib/push.js'
 
 const DISMISS_KEY = 'sltc-push-prompt-later'
@@ -93,7 +94,7 @@ export function PushPrompt() {
             <span className={`push-prompt-bell${reduceMotion ? '' : ' wiggle'}`} aria-hidden="true">🔔</span>
             <div>
               <strong>Never miss a beat!</strong>
-              <p>Get pop-up alerts for results, deadlines and certificates on this phone or laptop, even when SLTC isn't open.</p>
+              <p>Get pop-up alerts for updates, deadlines, registrations and results on this phone or laptop, even when SLTC isn't open.</p>
               {error && <p className="push-error" role="alert">{error}</p>}
             </div>
             <div className="push-prompt-actions">
@@ -171,31 +172,59 @@ export function PushSettings() {
 export function PushToasts({ onOpenTab }) {
   const reduceMotion = useReducedMotion()
   const [toasts, setToasts] = useState([])
+  const recent = useRef(new Map())
 
   const dismiss = useCallback((id) => setToasts((current) => current.filter((toast) => toast.id !== id)), [])
 
+  const add = useCallback((payload) => {
+    // The same notification can arrive by push and by the live inbox: show it once.
+    const key = toastKey(payload)
+    const now = Date.now()
+    for (const [seenKey, at] of recent.current) if (now - at > 180000) recent.current.delete(seenKey)
+    if (recent.current.has(key)) return
+    recent.current.set(key, now)
+    const id = `${now}-${Math.random().toString(36).slice(2, 7)}`
+    const mood = moodOf(payload)
+    setToasts((current) => [...current.slice(-2), { id, mood, payload }])
+    if (navigator.vibrate && payload.vibrate && !reduceMotion) {
+      try { navigator.vibrate(payload.vibrate) } catch { /* not allowed without a tap */ }
+    }
+    const stay = MOOD_STYLES[mood].stay
+    if (stay) setTimeout(() => dismiss(id), stay)
+  }, [dismiss, reduceMotion])
+
   useEffect(() => {
-    if (!pushSupport().supported) return undefined
+    const onToast = (event) => add(event.detail || {})
+    window.addEventListener(TOAST_EVENT, onToast)
+    if (!pushSupport().supported) return () => window.removeEventListener(TOAST_EVENT, onToast)
     // Keep the worker registered and this device linked to whoever is signed in.
     registerWorker().then(() => syncSubscription()).catch(() => {})
     const onMessage = (event) => {
       const data = event.data || {}
       if (data.type === 'sltc-push') {
-        const payload = data.payload || {}
-        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-        const mood = moodOf(payload)
-        setToasts((current) => [...current.slice(-2), { id, mood, payload }])
-        if (navigator.vibrate && payload.vibrate && !reduceMotion) navigator.vibrate(payload.vibrate)
-        const stay = MOOD_STYLES[mood].stay
-        if (stay) setTimeout(() => dismiss(id), stay)
+        add(data.payload || {})
+        window.dispatchEvent(new Event(INBOX_REFRESH))
       } else if (data.type === 'sltc-open') {
         const tab = tabFromUrl(data.url)
         if (tab) onOpenTab?.(tab)
       }
     }
     navigator.serviceWorker.addEventListener('message', onMessage)
-    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
-  }, [dismiss, onOpenTab, reduceMotion])
+    return () => {
+      window.removeEventListener(TOAST_EVENT, onToast)
+      navigator.serviceWorker.removeEventListener('message', onMessage)
+    }
+  }, [add, onOpenTab])
+
+  const open = (id, payload) => {
+    const tab = tabFromUrl(payload.url)
+    if (tab) onOpenTab?.(tab)
+    if (payload.nid) {
+      portalApi('/api/notifications/read/', { method: 'POST', body: JSON.stringify({ ids: [payload.nid] }) })
+        .then(() => window.dispatchEvent(new Event(INBOX_REFRESH))).catch(() => {})
+    }
+    dismiss(id)
+  }
 
   const entrance = {
     urgent: { initial: { opacity: 0, scale: .7 }, animate: { opacity: 1, scale: 1, x: [0, -10, 10, -8, 8, -4, 4, 0] } },
@@ -221,9 +250,9 @@ export function PushToasts({ onOpenTab }) {
           >
             {mood === 'celebrate' && !reduceMotion && <Confetti />}
             <span className="push-toast-emoji" aria-hidden="true">{payload.emoji || '🔔'}</span>
-            <button type="button" className="push-toast-body" onClick={() => { const tab = tabFromUrl(payload.url); if (tab) onOpenTab?.(tab); dismiss(id) }}>
+            <button type="button" className="push-toast-body" onClick={() => open(id, payload)}>
               <small>{MOOD_STYLES[mood].label}</small>
-              <strong>{(payload.title || '').replace(/^\S+\s/, '') || 'SLTC update'}</strong>
+              <strong>{payload.heading || (payload.title || '').replace(/^\S+\s/, '') || 'SLTC update'}</strong>
               {payload.message && <span>{payload.message}</span>}
               {payload.line && <em>{payload.line}</em>}
             </button>

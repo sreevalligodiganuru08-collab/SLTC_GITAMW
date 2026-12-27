@@ -96,29 +96,54 @@ HAPPY_WORDS = re.compile(
 HAPPY_KINDS = {"certificate", "results"}
 INFO_KINDS = {"announcement", "schedule", "team", "submission", "registration"}
 
+# Activity kinds are "<section>:<event>" (see activity_notifications.py); the event
+# decides the mood outright, so a "New task, submit by ..." never reads as an alarm.
+EVENT_MOODS = {
+    "approved": "celebrate", "enrolled": "celebrate", "completed": "celebrate",
+    "payment": "celebrate", "task_approved": "celebrate",
+    "rejected": "heads_up", "needs_changes": "heads_up", "payment_failed": "heads_up",
+    "attendance": "urgent", "quiz": "urgent",
+    "registered": "gentle",
+}
+SECTION_TABS = {
+    "course": "courses", "bootcamp": "bootcamps", "hackathon": "hackathons",
+    "mentoring": "mentoring", "certificate": "certificates", "announcement": "announcements",
+}
+
+
+def split_kind(kind):
+    section, _, event = (kind or "").partition(":")
+    return (section, event) if event else ("", section)
+
 
 def classify(kind, title, message):
     """Pick the mood of a notification from its kind and wording."""
+    section, event = split_kind(kind)
+    if section:
+        return EVENT_MOODS.get(event, "info")
     text = "{} {}".format(title or "", message or "")
     if URGENT_WORDS.search(text):
         return "urgent"
     if SAD_WORDS.search(text):
         return "heads_up"
-    if (kind or "") in HAPPY_KINDS or HAPPY_WORDS.search(text):
+    if event in HAPPY_KINDS or HAPPY_WORDS.search(text):
         return "celebrate"
-    if (kind or "") in INFO_KINDS:
+    if event in INFO_KINDS:
         return "info"
     return "gentle"
 
 
+def open_tab(kind, hackathon_id):
+    section, event = split_kind(kind)
+    if section:
+        return SECTION_TABS.get(section, "overview")
+    if event == "certificate":
+        return "certificates"
+    return "hackathons" if hackathon_id else "overview"
+
+
 def open_path(kind, hackathon_id):
-    if (kind or "") == "certificate":
-        tab = "certificates"
-    elif hackathon_id:
-        tab = "hackathons"
-    else:
-        tab = "overview"
-    return "/portal?open={}".format(tab)
+    return "/portal?open={}".format(open_tab(kind, hackathon_id))
 
 
 def build_payload(title, message, kind="update", hackathon_id=None, mood=None):
@@ -135,6 +160,7 @@ def build_payload(title, message, kind="update", hackathon_id=None, mood=None):
         "mood": mood,
         "kind": kind or "update",
         "emoji": style["emoji"],
+        "heading": (title or "SLTC update").strip(),
         "line": line,
         "message": body,
         "url": open_path(kind, hackathon_id),

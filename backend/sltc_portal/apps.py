@@ -8,3 +8,7 @@ class SltcPortalConfig(AppConfig):
     def ready(self):
         # Connects the pop-up (Web Push) delivery for new notifications.
         from . import push  # noqa: F401
+        # Notifies students and leads about portal activity (courses, bootcamps, ...).
+        from . import activity_notifications
+
+        activity_notifications.connect()

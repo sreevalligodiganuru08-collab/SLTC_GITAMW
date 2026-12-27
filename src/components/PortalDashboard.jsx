@@ -33,7 +33,8 @@ import CertificateWorkspace from './CertificateWorkspace.jsx'
 import CourseWorkspace from './courses/CourseWorkspace.jsx'
 import CourseEditor from './courses/CourseEditor.jsx'
 import BootcampWorkspace from './BootcampWorkspace.jsx'
-import { PushPrompt, PushSettings, PushToasts } from './notifications/PushCenter.jsx'
+import { PushPrompt, PushToasts } from './notifications/PushCenter.jsx'
+import { NotificationBell } from './notifications/NotificationBell.jsx'
 
 const studentNavigation = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -467,7 +468,6 @@ export default function PortalDashboard() {
   const [search, setSearch] = useState('')
   const [profileDraft, setProfileDraft] = useState(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [selectedStudentDetails, setSelectedStudentDetails] = useState(null)
   const [selectedHackathonSubmission, setSelectedHackathonSubmission] = useState(null)
   const [selectedReviewRound, setSelectedReviewRound] = useState(null)
@@ -477,7 +477,9 @@ export default function PortalDashboard() {
   const isLead = user?.role === 'lead'
   const navigation = isLead ? leadNavigation : studentNavigation
   const openFromNotification = useCallback((tab) => {
-    if (navigation.some((item) => item.id === tab)) setActiveTab(tab)
+    setActiveTab(navigation.some((item) => item.id === tab) ? tab : 'overview')
+    setEditor(null)
+    window.scrollTo?.({ top: 0, behavior: 'smooth' })
   }, [navigation])
   const clearCourseFocus = useCallback(() => setFocusCourseId(null), [])
   // Fetches only the bootcamp registrations, so the lead's list can be polled cheaply.
@@ -1264,7 +1266,6 @@ export default function PortalDashboard() {
   }
 
   const currentPage = navigation.find((item) => item.id === activeTab)?.label || 'Overview'
-  const notificationCount = data.announcements.length
 
   if (loading) {
     return <main className="portal-loading"><span className="portal-loader" /><p>Securing your SLTC portal session…</p></main>
@@ -1316,22 +1317,7 @@ export default function PortalDashboard() {
           <button className="portal-menu-button" onClick={() => setMobileMenuOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
           <div className="portal-breadcrumb"><span>SLTC Portal</span><ChevronDown size={13} /><strong>{currentPage}</strong></div>
           <div className="portal-header-actions">
-            <div className="portal-notification-wrap">
-              <button className="portal-icon-button portal-notification-button" onClick={() => setNotificationsOpen((open) => !open)} aria-label="Community announcements">
-                <Bell size={17} />{notificationCount > 0 && <span className="portal-notification-dot" />}
-              </button>
-              <AnimatePresence>
-                {notificationsOpen && (
-                  <motion.div className="portal-notification-popover" initial={reduceMotion ? false : { opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? undefined : { opacity: 0, y: 5 }}>
-                    <strong>Community updates</strong>
-                    {data.announcements.length
-                      ? data.announcements.slice(0, 4).map((item) => <button key={item.id} onClick={() => { setActiveTab('announcements'); setNotificationsOpen(false) }}>{item.title}<small>{formatDate(item.created_at)}</small></button>)
-                      : <p>No new announcements.</p>}
-                    <PushSettings />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+            <NotificationBell onOpenTab={openFromNotification} />
             <div className="portal-user-chip">
               <span className="portal-avatar">{user.full_name.slice(0, 1)}</span>
               <span><strong>{user.full_name}</strong><small>{isLead ? user.position || 'Community Lead' : 'Student'}</small></span>

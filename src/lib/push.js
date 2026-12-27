@@ -79,14 +79,61 @@ export async function disablePush() {
 }
 
 // Re-send the subscription after sign-in, so a device follows whoever uses it.
-export async function syncSubscription() {
-  if (!pushSupport().supported || Notification.permission !== 'granted') return false
-  const subscription = await currentSubscription()
-  if (!subscription) return false
-  await portalApi('/api/push/subscriptions/', { method: 'POST', body: JSON.stringify(subscription.toJSON()) })
-  return true
+// Calls made at the same moment share one request.
+let syncing = null
+export function syncSubscription() {
+  if (!syncing) {
+    syncing = (async () => {
+      if (!pushSupport().supported || Notification.permission !== 'granted') return false
+      const subscription = await currentSubscription()
+      if (!subscription) return false
+      await portalApi('/api/push/subscriptions/', { method: 'POST', body: JSON.stringify(subscription.toJSON()) })
+      return true
+    })().finally(() => { syncing = null })
+  }
+  return syncing
 }
 
 export function sendTestPush(mood) {
   return portalApi('/api/push/test/', { method: 'POST', body: JSON.stringify({ mood }) })
+}
+
+/* ------------------------------------------- live inbox and in-app toasts */
+
+export const INBOX_REFRESH = 'sltc-inbox-refresh'
+export const TOAST_EVENT = 'sltc-toast'
+
+// Push and inbox can report the same notification; this key lets the toast show once.
+export function toastKey(payload) {
+  const heading = payload?.heading || String(payload?.title || '').replace(/^\S+\s/, '')
+  return `${heading}|${String(payload?.message || '').slice(0, 100)}`
+}
+
+export function showToast(payload) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail: payload }))
+}
+
+// A notification from GET /api/notifications/ as a toast payload.
+export function inboxToast(item) {
+  return {
+    nid: item.id,
+    title: `${item.emoji || '🔔'} ${item.title}`,
+    heading: item.title,
+    message: item.message && item.message.length > 240 ? `${item.message.slice(0, 239)}…` : item.message,
+    mood: item.mood,
+    emoji: item.emoji,
+    line: item.line,
+    url: `/portal?open=${item.tab || 'overview'}`,
+  }
+}
+
+export function timeAgo(value, now = Date.now()) {
+  const then = new Date(value).getTime()
+  if (Number.isNaN(then)) return ''
+  const seconds = Math.max(0, Math.round((now - then) / 1000))
+  if (seconds < 45) return 'just now'
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`
+  if (seconds < 86400) return `${Math.round(seconds / 3600)} h ago`
+  if (seconds < 7 * 86400) return `${Math.round(seconds / 86400)} d ago`
+  return new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }

@@ -1,7 +1,9 @@
 """API for pop-up notifications: device subscriptions and a "try it" sample push."""
 import hashlib
 import re
+import time
 
+from django.db import IntegrityError, OperationalError, transaction
 from rest_framework import permissions, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -54,11 +56,18 @@ class PushSubscriptionView(APIView):
             raise ValidationError({"keys": "This browser sent invalid push keys."})
         user_agent = str(request.META.get("HTTP_USER_AGENT", ""))[:300]
         # A shared laptop moves to whoever signed in last.
-        subscription, created = WebPushSubscription.objects.update_or_create(
-            endpoint_hash=endpoint_hash(endpoint),
-            defaults={"user": request.user, "endpoint": endpoint, "p256dh": p256dh, "auth": auth,
-                      "user_agent": user_agent, "failure_count": 0},
-        )
+        values = {"user": request.user, "endpoint": endpoint, "p256dh": p256dh, "auth": auth,
+                  "user_agent": user_agent, "failure_count": 0}
+        digest = endpoint_hash(endpoint)
+        try:
+            with transaction.atomic():
+                _, created = WebPushSubscription.objects.update_or_create(endpoint_hash=digest, defaults=values)
+        except (IntegrityError, OperationalError):
+            # The same browser sent this twice at once (the other request created the row
+            # or holds the lock): wait briefly and update the row it made.
+            time.sleep(0.3)
+            WebPushSubscription.objects.update_or_create(endpoint_hash=digest, defaults=values)
+            created = False
         return Response(
             {"subscribed": True, "devices": WebPushSubscription.objects.filter(user=request.user).count()},
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
@@ -88,3 +97,56 @@ class PushTestView(APIView):
         payload["url"] = "/portal"
         sent = push.deliver([(request.user.id, payload)])
         return Response({"sent": sent, "mood": mood})
+
+
+def inbox_item(notification):
+    payload = push.build_payload(notification.title, notification.message, notification.kind, notification.hackathon_id)
+    return {
+        "id": notification.id,
+        "title": notification.title,
+        "message": notification.message,
+        "kind": notification.kind,
+        "mood": payload["mood"],
+        "emoji": payload["emoji"],
+        "line": payload["line"],
+        "tab": push.open_tab(notification.kind, notification.hackathon_id),
+        "is_read": notification.is_read,
+        "created_at": notification.created_at.isoformat(),
+    }
+
+
+class NotificationInboxView(APIView):
+    """The signed-in user's own notifications (students and leads), newest first."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    LIMIT = 30
+
+    def get(self, request):
+        from .models import HackathonNotification
+
+        mine = HackathonNotification.objects.filter(recipient=request.user)
+        rows = list(mine.order_by("-created_at", "-id")[: self.LIMIT])
+        return Response({
+            "unread": mine.filter(is_read=False).count(),
+            "latest_id": rows[0].id if rows else 0,
+            "items": [inbox_item(row) for row in rows],
+        })
+
+
+class NotificationReadAllView(APIView):
+    """POST {"ids": [..]} marks those read; POST {} marks every notification read."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        from .models import HackathonNotification
+
+        mine = HackathonNotification.objects.filter(recipient=request.user, is_read=False)
+        ids = request.data.get("ids") if isinstance(request.data, dict) else None
+        if ids is not None:
+            if not isinstance(ids, list) or len(ids) > 200 or not all(isinstance(i, int) for i in ids):
+                raise ValidationError({"ids": "Send a list of notification ids."})
+            mine = mine.filter(id__in=ids)
+        updated = mine.update(is_read=True)
+        unread = HackathonNotification.objects.filter(recipient=request.user, is_read=False).count()
+        return Response({"marked": updated, "unread": unread})
