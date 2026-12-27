@@ -134,3 +134,34 @@ html[data-sltc-bell-open] .push-toasts { top: auto; bottom: 18px; }
 @keyframes action-flash { 0%, 40% { box-shadow: 0 0 0 4px rgba(201,154,53,.55); } 100% { box-shadow: 0 0 0 0 rgba(201,154,53,0); } }
 @media (max-width: 760px) { .action-toasts { bottom: 14px; } }
 @media (prefers-reduced-motion: reduce) { .action-flash { animation: none; outline: 2px solid #c99a35; } }
+
+/* Action results on a page (the dismissable banners) now show as pop-ups only; the
+   banner stays in the page for screen readers. Messages inside forms and dialogs stay. */
+:is(.portal-alert-error, .portal-alert-success, .ep-alert.error, .ep-alert.success)[role="status"]:not(form *, [role="dialog"] *, .ep-modal *) {
+  position: absolute !important; width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important;
+  overflow: hidden !important; clip: rect(0 0 0 0) !important; white-space: nowrap !important; border: 0 !important;
+}
+
+/* The messages that stay (next to the form you are filling in) get an icon and a pop-in. */
+.portal-error, .portal-success, :is(form, [role="dialog"], .ep-modal) :is(.ep-alert.error, .ep-alert.success) {
+  position: relative; padding: 10px 14px 10px 42px !important; border-radius: 12px !important; font-weight: 600;
+  animation: inline-message-in .35s ease-out;
+}
+.portal-error, :is(form, [role="dialog"], .ep-modal) .ep-alert.error { color: #8c2f27 !important; background: linear-gradient(90deg, #fff1ee, #fffaf8) !important; border: 1px solid #f3cdc7 !important; border-left: 4px solid #c4473a !important; }
+.portal-success, :is(form, [role="dialog"], .ep-modal) .ep-alert.success { color: #1f5a3a !important; background: linear-gradient(90deg, #ecf8f0, #fbfdfb) !important; border: 1px solid #c6e6d1 !important; border-left: 4px solid #2f8a57 !important; }
+.portal-error::before, .portal-success::before, :is(form, [role="dialog"], .ep-modal) :is(.ep-alert.error, .ep-alert.success)::before {
+  position: absolute; left: 13px; top: 50%; display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%;
+  color: #fff; font-size: 12px; font-weight: 800; line-height: 1; transform: translateY(-50%);
+}
+.portal-error::before, :is(form, [role="dialog"], .ep-modal) .ep-alert.error::before { content: '!'; background: #c4473a; }
+.portal-success::before, :is(form, [role="dialog"], .ep-modal) .ep-alert.success::before { content: '✓'; background: #2f8a57; }
+@keyframes inline-message-in { 0% { opacity: 0; transform: translateY(-4px) scale(.98); } 60% { transform: translateY(0) scale(1.01); } 100% { opacity: 1; transform: none; } }
+
+/* Error pop-ups stay until closed: make the cross obvious. */
+.action-toast.is-error .action-toast-close { width: 30px; height: 30px; color: #a3332a; background: #fde3df; transition: transform .15s ease, background .15s ease; }
+.action-toast.is-error .action-toast-close:hover { color: #fff; background: #c4473a; transform: rotate(90deg); }
+.action-toast.is-success .action-toast-close:hover { background: rgba(234,198,109,.3); }
+@media (prefers-reduced-motion: reduce) {
+  .portal-error, .portal-success, :is(form, [role="dialog"], .ep-modal) :is(.ep-alert.error, .ep-alert.success) { animation: none; }
+  .action-toast.is-error .action-toast-close:hover { transform: none; }
+}

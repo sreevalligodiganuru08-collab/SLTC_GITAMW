@@ -1,0 +1,56 @@
+/* Event posters (courses, bootcamps, hackathons) and their empty placeholders use one
+   16:9 landscape frame on every screen. The whole poster stays visible (never cropped);
+   a poster of another shape sits centred in the frame. Loaded after the other sheets. */
+
+/* Frames that are the image itself. */
+img:is(.hackathon-listing-banner, .hackathon-management-banner, .ep-detail-poster, .hackathon-builder-banner),
+.course-banner-picker img,
+.event-certificate-header img {
+  display: block;
+  aspect-ratio: 16 / 9 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  object-fit: contain !important;
+  object-position: center;
+  background: #f4f1ea;
+}
+
+/* Frames that wrap an image or show a placeholder. */
+.hackathon-listing-banner-placeholder,
+.hackathon-management-banner,
+.hackathon-management-banner-placeholder,
+.hackathon-details-banner,
+.ep-poster,
+.course-banner-empty,
+.portal-hackathon-card > .portal-hackathon-poster {
+  aspect-ratio: 16 / 9 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+:is(.hackathon-details-banner, .ep-poster, .portal-hackathon-poster) img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #f4f1ea;
+}
+
+/* Listing cards: the poster spans the card. */
+img.hackathon-listing-banner, .hackathon-listing-banner-placeholder { width: 100%; }
+
+/* Detail and management views: big, but not taller than the screen. */
+img:is(.hackathon-management-banner, .ep-detail-poster),
+.hackathon-management-banner,
+.hackathon-management-banner-placeholder,
+.hackathon-details-banner,
+.ep-poster.ep-detail-poster-frame {
+  width: min(100%, 960px, calc((100vh - 220px) * 16 / 9)) !important;
+  margin-inline: auto;
+  border-radius: 14px;
+}
+
+/* Small previews in forms and headers. */
+.course-banner-picker img, .course-banner-empty { width: 240px; max-width: 100%; }
+img.hackathon-builder-banner { width: 260px; max-width: 100%; }
+.event-certificate-header img { width: 142px; flex: 0 0 auto; }

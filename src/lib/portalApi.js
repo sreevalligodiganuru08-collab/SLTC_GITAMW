@@ -34,6 +34,17 @@ function getErrorMessage(data, fallback) {
   return fallback
 }
 
+// A failed button action (anything but a read) is announced, so the reason pops up every
+// time, even when the same message is already printed on the page (see ActionFeedback).
+export const ACTION_ERROR_EVENT = 'sltc-action-error'
+const QUIET_PATHS = ['/api/push/', '/api/notifications/']
+
+function announceActionError(method, path, message) {
+  if (['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) return
+  if (QUIET_PATHS.some((prefix) => String(path).startsWith(prefix))) return
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(ACTION_ERROR_EVENT, { detail: { message } }))
+}
+
 export async function portalApi(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase()
   if (!['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method) && !readCookie('csrftoken')) {
@@ -59,7 +70,9 @@ export async function portalApi(path, options = {}) {
     })
   } catch (error) {
     console.error(`SLTC API connection failed for ${method} ${path}:`, error)
-    throw new Error('Cannot reach the SLTC server. Check that the backend is running and try again.')
+    const message = 'Cannot reach the SLTC server. Check that the backend is running and try again.'
+    announceActionError(method, path, message)
+    throw new Error(message)
   }
 
   const contentType = response.headers.get('content-type') || ''
@@ -70,6 +83,7 @@ export async function portalApi(path, options = {}) {
     const error = new Error(getErrorMessage(data, `Request failed (${response.status}).`))
     error.status = response.status
     error.data = data
+    announceActionError(method, path, error.message)
     throw error
   }
   return data

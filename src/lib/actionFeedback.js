@@ -19,6 +19,13 @@ export function cleanText(text, max = 220) {
   return value.length > max ? `${value.slice(0, max - 1)}…` : value
 }
 
+// The visible message without its buttons (a dismiss "×" is not part of the message).
+export function messageText(element) {
+  const copy = element.cloneNode(true)
+  copy.querySelectorAll('button, svg, [aria-hidden="true"]').forEach((node) => node.remove())
+  return cleanText(copy.textContent)
+}
+
 const LINES = {
   success: ['Nailed it! ✨', 'Done and dusted 🙌', 'Smooth! 😎', "You're on a roll 🚀", 'High five! ✋'],
   error: ["Oops! Let's fix that 🛠️", 'Hmm, not quite 🤔', 'Almost there - one small thing 👇', 'Tiny hiccup! 🙈'],

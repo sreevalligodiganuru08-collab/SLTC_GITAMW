@@ -5,6 +5,7 @@ import App from './App.jsx'
 import { ActionFeedback } from './components/notifications/ActionFeedback.jsx'
 import './styles.css'
 import './portal.css'
+import './posters.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -130,9 +130,9 @@ function BootcampForm({ bootcamp, onCancel, onSaved }) {
     <form className="ep-section" onSubmit={submit}>
       <div className="ep-head"><div><span className="portal-kicker">{bootcamp ? 'EDIT BOOTCAMP' : 'NEW BOOTCAMP'}</span><h3>{bootcamp ? bootcamp.title : 'Create a bootcamp'}</h3></div></div>
       {bootcamp && <div className="ep-alert warning"><span>Registrations, attendance, feedback and certificates are kept. Capacity cannot drop below approved participants{finished ? ', and this finished bootcamp’s dates are locked' : ''}.</span></div>}
-      <div className="ep-field">Poster
+      <div className="ep-field">Poster <small className="ep-muted">16:9 landscape (e.g. 1600 × 900) · PNG, JPG or WebP</small>
         <div className="ep-actions" style={{ alignItems: 'flex-start' }}>
-          {currentPoster ? <img src={currentPoster} alt="Poster preview" style={{ width: 240, maxWidth: '100%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 10 }} /> : <div className="ep-poster" style={{ width: 240, maxWidth: '100%' }}><div className="ep-poster-empty"><Award size={22} />NO POSTER</div></div>}
+          {currentPoster ? <img src={currentPoster} alt="Poster preview" style={{ width: 240, maxWidth: '100%', aspectRatio: '16 / 9', objectFit: 'contain', background: '#f4f1ea', borderRadius: 10 }} /> : <div className="ep-poster" style={{ width: 240, maxWidth: '100%' }}><div className="ep-poster-empty"><Award size={22} />NO POSTER</div></div>}
           <div className="ep-actions">
             <label className="portal-secondary-button" style={{ position: 'relative', overflow: 'hidden', cursor: 'pointer' }}>
               {currentPoster ? 'Replace poster' : 'Upload poster'}
@@ -328,7 +328,7 @@ function BootcampDetails({ bootcamp, registration, onBack, onRegister }) {
   return (
     <section className="ep-section">
       <button className="portal-secondary-button" style={{ width: 'fit-content' }} type="button" onClick={onBack}><ArrowLeft size={15} /> Back to bootcamps</button>
-      {bootcamp.banner_download ? <img className="ep-detail-poster" src={bootcamp.banner_download} alt={`${bootcamp.title} poster`} /> : <div className="ep-poster" style={{ borderRadius: 14 }}><div className="ep-poster-empty"><Award size={30} />SLTC BOOTCAMP</div></div>}
+      {bootcamp.banner_download ? <img className="ep-detail-poster" src={bootcamp.banner_download} alt={`${bootcamp.title} poster`} /> : <div className="ep-poster ep-detail-poster-frame" style={{ borderRadius: 14 }}><div className="ep-poster-empty"><Award size={30} />SLTC BOOTCAMP</div></div>}
       <div className="ep-head">
         <div><span className="portal-kicker">BOOTCAMP DETAILS</span><h3>{bootcamp.title}</h3></div>
         {registration

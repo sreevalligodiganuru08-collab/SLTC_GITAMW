@@ -259,7 +259,7 @@ export default function CourseEditor({ item, user, onCancel, onSaved }) {
         />
 
         <div className="course-banner-field portal-editor-wide">
-          <span>Course banner <span className="course-field-hint">PNG, JPG, or WebP · up to 5 MB · optional</span></span>
+          <span>Course banner <span className="course-field-hint">16:9 landscape (e.g. 1600 × 900) · PNG, JPG, or WebP · up to 5 MB · optional</span></span>
           <div className="course-banner-picker">
             {currentBanner
               ? <img src={currentBanner} alt="Course banner preview" />
