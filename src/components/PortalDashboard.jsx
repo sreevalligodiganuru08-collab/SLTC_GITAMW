@@ -35,6 +35,7 @@ import CourseEditor from './courses/CourseEditor.jsx'
 import BootcampWorkspace from './BootcampWorkspace.jsx'
 import { PushPrompt, PushToasts } from './notifications/PushCenter.jsx'
 import { NotificationBell } from './notifications/NotificationBell.jsx'
+import HackathonCountdowns from './HackathonCountdowns.jsx'
 
 const studentNavigation = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -268,6 +269,14 @@ function HackathonBuilder({ item, onSave, onCancel, busy }) {
   const [step, setStep] = useState(0)
   const [dirty, setDirty] = useState(false)
   const [banner, setBanner] = useState(null)
+  const [bannerPreview, setBannerPreview] = useState('')
+  const [bannerInputKey, setBannerInputKey] = useState(0)
+  useEffect(() => {
+    if (!banner) { setBannerPreview(''); return undefined }
+    const url = URL.createObjectURL(banner)
+    setBannerPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [banner])
   const [domainDraft, setDomainDraft] = useState('')
   const [values, setValues] = useState(() => ({
     title: item?.title || '', short_description: item?.short_description || '', description: item?.description || '', theme: item?.theme || '',
@@ -419,8 +428,14 @@ function HackathonBuilder({ item, onSave, onCancel, busy }) {
       <label className="hackathon-builder-wide">Short description<input required maxLength={240} value={values.short_description} onChange={(event) => update('short_description', event.target.value)} placeholder="A one sentence overview for event cards." /></label>
       <label className="hackathon-builder-wide">Detailed description<textarea required rows={4} value={values.description} onChange={(event) => update('description', event.target.value)} placeholder="Full event overview and learning goals." /></label>
       <label>Venue or online mode<input value={values.venue_or_mode} onChange={(event) => update('venue_or_mode', event.target.value)} placeholder="Online, campus venue, or hybrid details" /></label>
-      <label>Banner image <span className="hackathon-helper">16:9 landscape (e.g. 1600 × 900) · PNG, JPG, or WebP · up to 5 MB</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { const file = event.target.files?.[0] || null; if (file && file.size > 5 * 1024 * 1024) { setFormError('Banner images must be 5 MB or smaller.'); event.target.value = ''; return } setFormError(''); setBanner(file); setDirty(true) }} /></label>
-      {item?.banner_download && <img className="hackathon-builder-banner" src={item.banner_download} alt={`${item.title} current banner`} />}
+      <label>Banner image <span className="hackathon-helper">16:9 landscape (e.g. 1600 × 900) · PNG, JPG, or WebP · up to 5 MB</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { const file = event.target.files?.[0] || null; if (file && file.size > 5 * 1024 * 1024) { setFormError('Banner images must be 5 MB or smaller.'); event.target.value = ''; return } setFormError(''); setBanner(file); setDirty(true) }} key={bannerInputKey} /></label>
+      {(bannerPreview || item?.banner_download) && <figure className="hackathon-builder-banner-figure">
+        <img className="hackathon-builder-banner" src={bannerPreview || item.banner_download} alt={bannerPreview ? 'New banner preview' : `${item.title} current banner`} />
+        <figcaption>
+          {bannerPreview ? <><strong>New banner</strong><span>Replaces the current one when you save.</span></> : <><strong>Current banner</strong><span>Kept as it is until you choose a new image.</span></>}
+          {bannerPreview && item?.banner_download && <button type="button" className="portal-small-button" onClick={() => { setBanner(null); setBannerInputKey((key) => key + 1) }}>Keep current banner</button>}
+        </figcaption>
+      </figure>}
       <label>Registration opens<input type="datetime-local" value={values.registration_opens_at} onChange={(event) => update('registration_opens_at', event.target.value)} /></label>
       <label>Registration closes<input type="datetime-local" value={values.registration_deadline} onChange={(event) => update('registration_deadline', event.target.value)} /></label>
       <label>Hackathon starts<input required type="datetime-local" value={values.starts_at} onChange={(event) => update('starts_at', event.target.value)} /></label>
@@ -482,6 +497,14 @@ export default function PortalDashboard() {
     window.scrollTo?.({ top: 0, behavior: 'smooth' })
   }, [navigation])
   const clearCourseFocus = useCallback(() => setFocusCourseId(null), [])
+  const [hackathonFocus, setHackathonFocus] = useState(null)
+  const openHackathonFromTimer = useCallback((hackathonId) => {
+    setHackathonFocus({ id: hackathonId, nonce: Date.now() })
+    setActiveTab('hackathons')
+    setEditor(null)
+    window.scrollTo?.({ top: 0, behavior: 'smooth' })
+  }, [])
+  useEffect(() => { if (activeTab !== 'hackathons') setHackathonFocus(null) }, [activeTab])
   // Fetches only the bootcamp registrations, so the lead's list can be polled cheaply.
   const refreshBootcampRegistrations = useCallback(async () => {
     const rows = await portalApi('/api/bootcamp-registrations/')
@@ -580,7 +603,9 @@ export default function PortalDashboard() {
     let createdHackathon = null
     try {
       const bannerFile = body?.banner instanceof File ? body.banner : null
-      const jsonBody = body && bannerFile ? Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'banner')) : body
+      // The banner travels separately as a file; without a new file the saved banner stays as it is.
+      const hasBannerKey = body && typeof body === 'object' && !(body instanceof FormData) && 'banner' in body
+      const jsonBody = hasBannerKey ? Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'banner')) : body
       const result = await portalApi(path, {
         method,
         ...(jsonBody === undefined ? {} : { body: JSON.stringify(jsonBody) }),
@@ -1233,6 +1258,7 @@ export default function PortalDashboard() {
         hackathons={data.hackathons}
         activity={data.activity.hackathons}
         user={user}
+        focus={hackathonFocus}
         onReload={() => loadData(user.role)}
       />
       case 'mentoring': return renderMentoring(isLead)
@@ -1337,6 +1363,7 @@ export default function PortalDashboard() {
         </header>
 
         <PushToasts onOpenTab={openFromNotification} />
+        {!isLead && <HackathonCountdowns hackathons={data.hackathons} registrations={data.activity.hackathons} onOpen={openHackathonFromTimer} />}
         <div className="portal-content">
           <PushPrompt />
           <motion.div

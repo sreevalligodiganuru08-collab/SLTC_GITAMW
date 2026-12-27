@@ -1,0 +1,113 @@
+/* Hackathon phase highlight, completed team records, banner preview, and the countdown dock. */
+
+/* ---------- Phase band over each hackathon poster (lead and student cards) ---------- */
+.hackathon-phase-band { position: absolute; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 9px 16px; color: #fff; background: rgba(51,65,85,.9); backdrop-filter: blur(2px); }
+.hackathon-phase-band strong { font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.hackathon-phase-band span { margin-left: auto; overflow: hidden; font-size: 12px; font-weight: 700; opacity: .9; text-overflow: ellipsis; white-space: nowrap; }
+.hackathon-phase-band svg { flex: 0 0 auto; }
+.hackathon-phase-band.phase-completed { background: linear-gradient(90deg, rgba(4,120,87,.96), rgba(16,185,129,.92)); }
+.hackathon-phase-band.phase-live { background: linear-gradient(90deg, rgba(185,28,28,.96), rgba(239,68,68,.92)); }
+.hackathon-phase-band.phase-live svg { animation: phase-pulse 1.6s ease-in-out infinite; }
+.hackathon-phase-band.phase-registration { background: linear-gradient(90deg, rgba(15,118,110,.95), rgba(20,184,166,.9)); }
+.hackathon-phase-band.phase-upcoming { background: linear-gradient(90deg, rgba(29,78,216,.95), rgba(59,130,246,.9)); }
+.hackathon-phase-band.phase-draft { background: linear-gradient(90deg, rgba(194,65,12,.95), rgba(249,115,22,.9)); }
+
+/* Inline form, used beside titles in the lead management header and the student team space. */
+.hackathon-phase-band.is-inline { position: static; display: inline-flex; max-width: 100%; margin: 8px 0 0; padding: 6px 12px; border: 0; border-radius: 999px; box-shadow: none; backdrop-filter: none; }
+.hackathon-phase-band.is-inline strong { font-size: 11.5px; }
+.hackathon-phase-band.is-inline span { margin-left: 4px; font-size: 11.5px; }
+.hackathon-phase-band.is-inline.phase-completed { color: #065f46; background: #d1fae5; }
+.hackathon-phase-band.is-inline.phase-live { color: #991b1b; background: #fee2e2; }
+.hackathon-phase-band.is-inline.phase-registration { color: #115e59; background: #ccfbf1; }
+.hackathon-phase-band.is-inline.phase-upcoming { color: #1e40af; background: #dbeafe; }
+.hackathon-phase-band.is-inline.phase-draft { color: #9a3412; background: #ffedd5; }
+
+.hackathon-listing-card.phase-live { border-color: rgba(220,38,38,.4); box-shadow: 0 0 0 1px rgba(220,38,38,.15), 0 14px 34px rgba(7,27,58,.1); }
+.hackathon-listing-card.phase-registration { border-color: rgba(13,148,136,.4); }
+.hackathon-listing-card.phase-upcoming { border-color: rgba(37,99,235,.3); }
+
+@keyframes phase-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.88); } }
+
+/* ---------- Student team card once the event is over or work is submitted ---------- */
+.hackathon-team-card.is-completed { border-color: rgba(5,150,105,.45); box-shadow: 0 0 0 1px rgba(5,150,105,.18), 0 14px 30px rgba(7,27,58,.07); }
+.hackathon-team-points { display: grid; gap: 10px; margin-top: 14px; padding: 14px 16px; border: 1px solid rgba(5,150,105,.3); border-radius: 14px; background: linear-gradient(180deg, #ecfdf5, #fffefa); }
+.hackathon-team-points-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.hackathon-team-points-heading > strong { color: #071b3a; font-size: 22px; font-weight: 800; }
+.hackathon-team-points-heading strong small { color: #047857; font-size: 12px; font-weight: 700; }
+.hackathon-team-points-heading > small { color: #6b7280; font-size: 12px; text-align: right; }
+.hackathon-team-points ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.hackathon-team-points li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.75); }
+.hackathon-team-points li > span:first-child { display: grid; gap: 1px; min-width: 0; color: #102a52; font-size: 13.5px; }
+.hackathon-team-points li b { color: #047857; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.hackathon-team-points li > strong { color: #071b3a; font-size: 16px; white-space: nowrap; }
+.hackathon-team-points li > strong small { color: #6b7280; font-size: 12px; font-weight: 600; }
+.hackathon-team-points .portal-secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+
+/* ---------- Banner preview in the hackathon builder ---------- */
+.hackathon-builder-banner-figure { display: flex; align-items: center; gap: 14px; margin: 0; }
+.hackathon-builder-banner-figure figcaption { display: grid; gap: 4px; color: #4b5563; font-size: 12.5px; }
+.hackathon-builder-banner-figure figcaption strong { color: #071b3a; font-size: 13.5px; }
+.hackathon-builder-banner-figure .portal-small-button { justify-self: start; margin-top: 4px; }
+@media (max-width: 640px) { .hackathon-builder-banner-figure { flex-direction: column; align-items: flex-start; } }
+
+/* ---------- Countdown dock (students), fixed top right on every tab ---------- */
+.countdown-dock { position: fixed; top: 80px; right: 22px; z-index: 1100; display: grid; width: min(300px, calc(100vw - 28px)); overflow: hidden; border: 1px solid rgba(234,198,109,.55); border-radius: 16px; color: #fffefa; background: linear-gradient(150deg, #071b3a, #143765); box-shadow: 0 18px 42px rgba(7,27,58,.3); animation: countdown-in .35s ease-out; }
+.countdown-dock-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 0 14px; color: #eac66d; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.countdown-dock-head span { display: inline-flex; align-items: center; gap: 6px; }
+.countdown-dock-head button { display: grid; width: 26px; height: 26px; place-items: center; border: 0; border-radius: 8px; color: #fffefa; background: rgba(255,255,255,.1); cursor: pointer; }
+.countdown-dock-head button:hover { background: rgba(255,255,255,.2); }
+.countdown-featured { display: grid; gap: 4px; padding: 8px 14px 12px; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
+.countdown-featured-label { font-size: 14px; font-weight: 800; }
+.countdown-featured-meta { overflow: hidden; color: rgba(255,254,250,.72); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.countdown-featured .countdown-digits { font-size: 24px; }
+.countdown-digits { display: inline-flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; }
+.countdown-digits b { font-weight: 800; }
+.countdown-digits i { margin-right: 5px; color: #eac66d; font-size: .55em; font-style: normal; font-weight: 700; }
+.countdown-list { display: grid; gap: 4px; margin: 0; padding: 0 8px 4px; list-style: none; }
+.countdown-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px; border: 0; border-radius: 10px; color: inherit; background: rgba(255,255,255,.07); text-align: left; cursor: pointer; }
+.countdown-row:hover { background: rgba(255,255,255,.14); }
+.countdown-row-copy { display: grid; min-width: 0; }
+.countdown-row-copy strong { overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.countdown-row-copy small { overflow: hidden; color: rgba(255,254,250,.65); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.countdown-row .countdown-digits { flex: 0 0 auto; font-size: 13px; }
+.countdown-row.urgency-urgent .countdown-digits b { color: #ffb4a8; }
+.countdown-row.urgency-soon .countdown-digits b { color: #fcd34d; }
+.countdown-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 7px; border: 0; border-top: 1px solid rgba(255,255,255,.1); color: #eac66d; background: rgba(0,0,0,.12); font-size: 12px; font-weight: 700; cursor: pointer; }
+
+/* Urgency: a day or less glows gold, an hour or less pulses red. */
+.countdown-dock.urgency-soon { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.3), 0 18px 42px rgba(7,27,58,.3); }
+.countdown-dock.urgency-urgent { border-color: #f08a7b; animation: countdown-in .35s ease-out, countdown-alert 1.4s ease-in-out infinite; }
+.countdown-dock.urgency-urgent .countdown-featured .countdown-digits b { color: #ffc2b8; }
+
+.countdown-pill { position: fixed; top: 80px; right: 22px; z-index: 1100; display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 28px); padding: 8px 14px; border: 1px solid rgba(234,198,109,.6); border-radius: 999px; color: #fffefa; background: #071b3a; box-shadow: 0 12px 28px rgba(7,27,58,.28); font-size: 12.5px; cursor: pointer; }
+.countdown-pill svg { color: #eac66d; }
+.countdown-pill-label { font-weight: 700; white-space: nowrap; }
+.countdown-pill .countdown-digits { font-size: 13px; }
+.countdown-pill-more { padding: 1px 7px; border-radius: 999px; color: #071b3a; background: #eac66d; font-size: 11px; font-weight: 800; }
+.countdown-pill.urgency-soon { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.3), 0 12px 28px rgba(7,27,58,.28); }
+.countdown-pill.urgency-urgent { border-color: #f08a7b; animation: countdown-alert 1.4s ease-in-out infinite; }
+
+@keyframes countdown-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes countdown-alert { 0%, 100% { box-shadow: 0 0 0 0 rgba(240,138,123,.55), 0 18px 42px rgba(7,27,58,.3); } 50% { box-shadow: 0 0 0 7px rgba(240,138,123,0), 0 18px 42px rgba(7,27,58,.3); } }
+
+/* Pop-up notifications slide below the timers instead of covering them. */
+html[data-sltc-timers="open"] .push-toasts { top: 250px; }
+html[data-sltc-timers="mini"] .push-toasts { top: 130px; }
+html[data-sltc-bell-open][data-sltc-timers] .push-toasts { top: auto; }
+/* Keep the alerts prompt's buttons clear of the timers on wide screens. */
+@media (min-width: 761px) {
+  html[data-sltc-timers="open"] .push-prompt { margin-right: 316px; }
+  html[data-sltc-timers="mini"] .push-prompt { margin-right: 250px; }
+}
+html[data-sltc-bell-open] .countdown-dock, html[data-sltc-bell-open] .countdown-pill { visibility: hidden; }
+
+@media (max-width: 760px) {
+  .countdown-dock { top: auto; right: 10px; bottom: 12px; left: 10px; width: auto; }
+  .countdown-pill { top: auto; right: 12px; bottom: 14px; }
+  html[data-sltc-timers] .push-toasts { top: 76px; }
+  html[data-sltc-timers] .action-toasts { bottom: 150px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .countdown-dock, .countdown-pill, .hackathon-phase-band.phase-live svg { animation: none !important; }
+}

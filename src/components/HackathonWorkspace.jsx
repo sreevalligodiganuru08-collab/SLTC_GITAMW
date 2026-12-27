@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, BarChart3, Bell, Blocks, Brain, Cloud, Code2, Cpu, Database, Download, FileText, Flag, Globe, Lightbulb, Plus, Search, Shield, ShieldCheck, Smartphone, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, BarChart3, Bell, Blocks, Brain, Cloud, Code2, Cpu, Database, Download, FileText, Flag, Globe, Radio, Timer, Hourglass, Lightbulb, Plus, Search, Shield, ShieldCheck, Smartphone, UsersRound } from 'lucide-react'
 import { portalApi } from '../lib/portalApi.js'
+import { hackathonPhase } from '../lib/hackathonTimers.js'
 import EventCertificateWorkspace from './EventCertificateWorkspace.jsx'
 import FeedbackFormCard from './feedback/FeedbackFormCard.jsx'
 import FeedbackManager from './feedback/FeedbackManager.jsx'
@@ -20,6 +21,14 @@ function eventStatus(hackathon) {
   if (new Date(hackathon.ends_at).getTime() < now) return 'Completed'
   if (new Date(hackathon.starts_at).getTime() <= now) return 'Ongoing'
   return 'Upcoming'
+}
+
+const PHASE_ICONS = { completed: Flag, live: Radio, registration: Timer, upcoming: Hourglass, draft: FileText }
+const PHASE_TITLES = { completed: 'Hackathon completed', live: 'Hackathon live now', registration: 'Registration open', upcoming: 'Coming up', draft: 'Draft · not published' }
+
+function PhaseBand({ phase, inline = false }) {
+  const Icon = PHASE_ICONS[phase.key] || Hourglass
+  return <div className={`hackathon-phase-band phase-${phase.key}${inline ? ' is-inline' : phase.key === 'completed' ? ' hackathon-completed-band' : ''}`}><Icon size={16} /><strong>{PHASE_TITLES[phase.key]}</strong>{phase.detail && <span>{phase.detail}</span>}</div>
 }
 
 function dateLabel(value) {
@@ -87,7 +96,7 @@ function DomainPicker({ hackathon, value = [], onChange }) {
 }
 
 export default function HackathonWorkspace({
-  hackathons = [], activity = [], isLead = false, registrations = [], hackathonSubmissions = [], user, onReload, onEditHackathon,
+  hackathons = [], activity = [], isLead = false, registrations = [], hackathonSubmissions = [], user, onReload, onEditHackathon, focus,
 }) {
   const [tab, setTab] = useState(isLead ? 'overview' : 'explore')
   const [selectedId, setSelectedId] = useState(hackathons[0]?.id || '')
@@ -127,6 +136,17 @@ export default function HackathonWorkspace({
   const selected = hackathons.find((item) => String(item.id) === String(selectedId)) || hackathons[0]
   const myRegistrations = Array.isArray(activity) ? activity : activity?.hackathons || []
   const currentRegistration = myRegistrations.find((entry) => entry.hackathon.id === selected?.id)
+  // A finished event, or one past its registration deadline, takes no new teams or members.
+  const selectedCompleted = Boolean(selected) && eventStatus(selected) === 'Completed'
+  const selectedRegistrationClosed = selectedCompleted || Boolean(selected?.registration_deadline && new Date(selected.registration_deadline) < new Date())
+  // A tapped countdown opens its hackathon: the team space when registered, otherwise its details.
+  useEffect(() => {
+    if (!focus?.id) return
+    const joined = myRegistrations.some((entry) => entry.hackathon?.id === focus.id)
+    setSelectedId(focus.id)
+    if (joined) { setDetailId(null); setTab('teams') } else { setDetailId(focus.id); setTab('explore') }
+    // Only a new tap (nonce) should move the view.
+  }, [focus?.nonce])
   const navigation = isLead ? leadTabs : studentTabs
   const domainsFor = (id) => domainSelections[String(id)] || []
   const setDomainsFor = (id, ids) => setDomainSelections((current) => ({ ...current, [String(id)]: ids }))
@@ -398,12 +418,14 @@ export default function HackathonWorkspace({
             <div className="hackathon-listing-grid">
               {filteredHackathons.map((item) => {
                 const status = item.is_published ? eventStatus(item) : 'Unpublished'
+                const phase = hackathonPhase(item)
                 const teamCount = teams.length && selected?.id === item.id ? teams.length : registrations.filter((entry) => entry.hackathon.id === item.id).length
                 return (
-                  <article className="hackathon-listing-card hackathon-lead-listing-card" key={item.id}>
+                  <article className={`hackathon-listing-card hackathon-lead-listing-card phase-${phase.key}${phase.key === 'completed' ? ' is-completed' : ''}`} key={item.id}>
                     <div className="hackathon-listing-banner-wrap">
                       {item.banner_download ? <img className="hackathon-listing-banner" src={item.banner_download} alt={`${item.title} banner`} /> : <div className="hackathon-listing-banner hackathon-listing-banner-placeholder">{item.theme || 'SLTC HACKATHON'}</div>}
-                      <span className={`portal-status-badge status-${status.toLowerCase()}${status === 'Ongoing' ? ' status-live' : ''}`}>{status}</span>
+                      <span className={`portal-status-badge status-${status.toLowerCase()}${status === 'Ongoing' ? ' status-live' : ''}`}>{phase.key === 'completed' && <Flag size={13} />}{status}</span>
+                      <PhaseBand phase={phase} />
                     </div>
                     <div className="hackathon-listing-copy">
                       <h2>{item.title}</h2>
@@ -461,11 +483,21 @@ export default function HackathonWorkspace({
         </div>
         {filteredHackathons.length === 0 ? <div className="portal-empty"><strong>No hackathons yet</strong><p>Published events will appear here when the SLTC leads announce them.</p></div> : (
           <div className="hackathon-listing-grid">
-            {filteredHackathons.map((item) => (
-              <article className="hackathon-listing-card" key={item.id}>
+            {filteredHackathons.map((item) => {
+              const status = eventStatus(item)
+              const completed = status === 'Completed'
+              const phase = hackathonPhase(item)
+              const registered = myRegistrations.some((entry) => entry.hackathon.id === item.id)
+              const registrationClosed = item.registration_deadline && new Date(item.registration_deadline) < new Date()
+              let participation = registered ? 'Registered — participation active' : 'Registration available'
+              if (completed) participation = registered ? 'Participated · event completed' : 'Registration closed · event completed'
+              else if (!registered && registrationClosed) participation = 'Registration closed'
+              return (
+              <article className={`hackathon-listing-card phase-${phase.key}${completed ? ' is-completed' : ''}`} key={item.id}>
                 <div className="hackathon-listing-banner-wrap">
                   {item.banner_download ? <img className="hackathon-listing-banner" src={item.banner_download} alt={`${item.title} banner`} /> : <div className="hackathon-listing-banner hackathon-listing-banner-placeholder">{item.theme || 'SLTC HACKATHON'}</div>}
-                  <span className={`portal-status-badge status-${eventStatus(item).toLowerCase()}${eventStatus(item) === 'Ongoing' ? ' status-live' : ''}`}>{eventStatus(item)}</span>
+                  <span className={`portal-status-badge status-${status.toLowerCase()}${status === 'Ongoing' ? ' status-live' : ''}`}>{completed && <Flag size={13} />}{status}</span>
+                  <PhaseBand phase={phase} />
                 </div>
                 <div className="hackathon-listing-copy">
                   <h2>{item.title}</h2>
@@ -475,15 +507,21 @@ export default function HackathonWorkspace({
                     {item.registration_deadline && <span><strong>Registration closes</strong>{dateLabel(item.registration_deadline)}</span>}
                   </div>
                   {item.domains?.length > 0 && <div className="hackathon-listing-domains"><strong>Available domains</strong><div>{item.domains.map((domain) => <span key={domain.id}>{domain.name}</span>)}</div></div>}
-                  {myRegistrations.some((entry) => entry.hackathon.id === item.id)
-                    ? <span className="hackathon-registration-status">Registered — participation active</span>
-                    : <span className="hackathon-registration-status">Registration available</span>}
-                  <button type="button" className="portal-primary-button" onClick={() => { setDetailId(item.id); setSelectedId(item.id); setTab('explore') }}>
-                    {myRegistrations.some((entry) => entry.hackathon.id === item.id) ? 'Continue Participation' : 'View Details'}
-                  </button>
+                  <span className={`hackathon-registration-status${completed ? ' is-completed' : ''}`}>{participation}</span>
+                  {completed && registered ? (
+                    // A finished event: show the team, its scores and rounds rather than "continue".
+                    <button type="button" className="portal-primary-button" onClick={() => { setSelectedId(item.id); setDetailId(null); setTab('teams') }}>
+                      <UsersRound size={15} /> View participation
+                    </button>
+                  ) : (
+                    <button type="button" className="portal-primary-button" onClick={() => { setDetailId(item.id); setSelectedId(item.id); setTab('explore') }}>
+                      {registered ? 'Continue Participation' : 'View Details'}
+                    </button>
+                  )}
                 </div>
               </article>
-            ))}
+              )
+            })}
           </div>
         )}
       </>
@@ -492,12 +530,12 @@ export default function HackathonWorkspace({
 
   const renderTeams = () => (
     <div className="hackathon-workspace-panel">
-      <div className="hackathon-workspace-heading"><div><span className="portal-kicker">TEAM SPACE</span><h3>{selected ? selected.title : 'Select a hackathon'}</h3></div>
+      <div className="hackathon-workspace-heading"><div><span className="portal-kicker">TEAM SPACE</span><h3>{selected ? selected.title : 'Select a hackathon'}</h3>{selected && <PhaseBand phase={hackathonPhase(selected)} inline />}</div>
         <select className="hackathon-filter" value={selectedId || ''} onChange={(event) => setSelectedId(event.target.value)} aria-label="Choose hackathon">
           {hackathons.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
         </select>
       </div>
-      {!isLead && !currentRegistration && selected?.allow_teams && (
+      {!isLead && !currentRegistration && selected?.allow_teams && !selectedRegistrationClosed && (
         <div className="hackathon-join-panel"><UsersRound size={20} /><div><strong>Join an existing team</strong><span>Ask the team lead for a current invite code.</span></div>
           <p className="hackathon-team-domain-note">Joining a team uses the domain selected by its team lead.</p>
           <form onSubmit={joinTeam}><input required value={inviteCode} onChange={(event) => setInviteCode(event.target.value)} placeholder="Team invite code" /><button className="portal-primary-button" disabled={busy}>Join team</button></form>
@@ -512,16 +550,39 @@ export default function HackathonWorkspace({
         <button type="button" className="portal-secondary-button" onClick={() => { setTeamDomainFilter(''); setTeamProblemFilter(''); setTeamSubmissionFilter('') }}>Clear filters</button>
       </aside>
       {loading ? <div className="portal-loading-inline">Loading team data…</div> : filteredTeams.length ? (
-        <div className="hackathon-team-grid">{filteredTeams.map((team) => (
-          <article className="hackathon-team-card" key={team.id} onClick={() => isLead && setTeamDetail(team)}>
-            <div className="hackathon-team-card-heading"><div><span className="portal-kicker">HACKATHON TEAM</span><h4>{team.name}</h4></div>{team.payment?.status && <span className={`portal-status-badge status-${team.payment.status}`}>{team.payment.status.replaceAll('_', ' ')}</span>}</div>
+        <div className="hackathon-team-grid">{filteredTeams.map((team) => {
+          // Once the event has ended, or the team has already submitted work, the card becomes a
+          // record of participation: no payment prompts or team changes, just rounds and points.
+          const teamSubmissions = team.submissions || []
+          const participationLocked = !isLead && (selectedCompleted || teamSubmissions.length > 0)
+          const showPayment = !isLead && !participationLocked && (selected?.registration_fee_enabled || team.payment?.amount_paise != null)
+          const scored = teamSubmissions.filter((entry) => entry.score !== null && entry.score !== undefined)
+          const totalPoints = scored.reduce((sum, entry) => sum + Number(entry.score || 0), 0)
+          return (
+          <article className={`hackathon-team-card${participationLocked ? ' is-locked' : ''}${!isLead && selectedCompleted ? ' is-completed' : ''}`} key={team.id} onClick={() => isLead && setTeamDetail(team)}>
+            <div className="hackathon-team-card-heading"><div><span className="portal-kicker">HACKATHON TEAM</span><h4>{team.name}</h4></div>{!isLead && selectedCompleted
+              ? <span className="portal-status-badge status-completed"><Flag size={13} /> Completed</span>
+              : participationLocked ? <span className="portal-status-badge status-submitted">Participating</span>
+              : team.payment?.status && <span className={`portal-status-badge status-${team.payment.status}`}>{team.payment.status.replaceAll('_', ' ')}</span>}</div>
             <div className="hackathon-team-id"><span>Team ID</span><code>{teamIdentifier(team.id)}</code></div>
             <p className="hackathon-team-created">Registered · {dateLabel(team.created_at)}</p>
             {(team.selected_domain || team.selected_domains?.length > 0) && <p className="hackathon-selected-domains"><strong>Domain</strong>{team.selected_domain?.name || team.selected_domains.map((domain) => domain.name).join(', ')}</p>}
             <p className="hackathon-team-problem"><strong>Problem statement</strong>{team.selected_problem_statement?.title || 'Not selected'}</p>
             {isLead ? <button type="button" className="portal-secondary-button hackathon-team-view" onClick={(event) => { event.stopPropagation(); setTeamDetail(team) }}>View details</button> : <>
             <div className="hackathon-team-members">{team.memberships.map((membership) => <span key={membership.id}><UsersRound size={14} /><div>{membership.user.full_name}{membership.is_leader ? ' · Lead' : ''}<small>{membership.user.email}</small></div></span>)}</div>
-            {!isLead && (selected?.registration_fee_enabled || team.payment?.amount_paise != null) && <section className="hackathon-payment-panel">
+            {participationLocked && selected?.rounds?.length > 0 && <section className="hackathon-team-points">
+              <div className="hackathon-team-points-heading"><span className="portal-kicker">ROUNDS &amp; POINTS</span>{scored.length > 0 ? <strong>{totalPoints} <small>points</small></strong> : <small>{selected.results_published ? 'No scores recorded' : 'Points appear when results are published'}</small>}</div>
+              <ul>{selected.rounds.map((round, index) => {
+                const submission = teamSubmissions.find((entry) => entry.round_name === round.name)
+                const max = (round.evaluation_criteria || []).reduce((sum, criterion) => sum + Number(criterion.max_score || 0), 0)
+                return <li key={round.name || index}>
+                  <span><b>Round {index + 1}</b>{round.name}</span>
+                  {submission?.score != null ? <strong>{submission.score}{max ? <small> / {max}</small> : null}</strong> : <span className={`portal-status-badge ${submission ? `status-${submission.status}` : 'status-not-submitted'}`}>{submission ? (submission.status || 'submitted').replaceAll('_', ' ') : 'not submitted'}</span>}
+                </li>
+              })}</ul>
+              {selected.results_published && <button type="button" className="portal-secondary-button" onClick={() => setTab('leaderboard')}><BarChart3 size={15} /> View leaderboard</button>}
+            </section>}
+            {showPayment && <section className="hackathon-payment-panel">
               <div className="hackathon-payment-panel-heading"><div><span className="portal-kicker">TEAM REGISTRATION PAYMENT</span><strong>{team.payment?.status === 'successful' ? 'Payment successful' : team.payment?.status === 'processing' && !team.payment?.order_ready ? 'Payment order needs recovery' : team.payment?.status === 'processing' ? 'Payment processing' : team.payment?.status === 'failed' ? 'Payment failed · safe retry available' : 'Awaiting payment'}</strong></div><span className={`portal-status-badge ${team.payment?.status === 'processing' && !team.payment?.order_ready ? 'status-recovery-needed' : `status-${team.payment?.status || 'pending'}`}`}>{team.payment?.status === 'processing' && !team.payment?.order_ready ? 'Order recovery needed' : (team.payment?.status || 'pending').replaceAll('_', ' ')}</span></div>
               <p>{team.member_count} participant{team.member_count === 1 ? '' : 's'} × ₹{team.payment?.fee_per_person ?? selected.registration_fee_per_person} per person</p>
               {team.payment?.amount_paise != null && <p><strong>Total: ₹{(team.payment.amount_paise / 100).toFixed(2)}</strong></p>}
@@ -537,13 +598,23 @@ export default function HackathonWorkspace({
               </div>}
             </section>}
             {isLead && selected?.rounds?.length > 0 && <div className="hackathon-team-submissions"><strong>Round status</strong><div className="hackathon-team-round-statuses">{selected.rounds.map((round) => { const submission = team.submissions?.find((item) => item.round_name === round.name); const state = submission?.status || 'not_submitted'; return <div className="hackathon-team-round-status" key={round.name}><span>{round.name}</span><span className={`portal-status-badge ${submission?.status ? `status-${submission.status}` : ''}`}>{state.replaceAll('_', ' ')}</span></div> })}</div></div>}
-            {!isLead && selected?.allow_teams && team.leader.id === user?.id && <button className="portal-secondary-button" disabled={busy} onClick={() => act(async () => { const result = await portalApi(`/api/teams/${team.id}/invite/`, { method: 'POST', body: JSON.stringify({}) }); setInviteCode(result.invite_code) }, 'New invite created. Share it before it expires.')}>Create invite code</button>}
-            {!isLead && team.leader.id === user?.id && team.memberships.length > 1 && <label className="hackathon-transfer-lead">Transfer leadership<select defaultValue="" onChange={(event) => { if (event.target.value) act(() => portalApi(`/api/teams/${team.id}/leadership/`, { method: 'POST', body: JSON.stringify({ user_id: Number(event.target.value) }) }), 'Team leadership transferred.') }}><option value="" disabled>Select a teammate</option>{team.memberships.filter((member) => member.user.id !== user?.id).map((member) => <option key={member.user.id} value={member.user.id}>{member.user.full_name}</option>)}</select></label>}
-            {!isLead && team.memberships.some((membership) => membership.user.id === user?.id) && <button className="portal-secondary-button" disabled={busy} onClick={() => act(() => portalApi(`/api/teams/${team.id}/leave/`, { method: 'POST', body: JSON.stringify({}) }), 'You left the team.')}>Leave team</button>}
+            {!isLead && !selectedCompleted && selected?.allow_teams && team.leader.id === user?.id && <button className="portal-secondary-button" disabled={busy} onClick={() => act(async () => { const result = await portalApi(`/api/teams/${team.id}/invite/`, { method: 'POST', body: JSON.stringify({}) }); setInviteCode(result.invite_code) }, 'New invite created. Share it before it expires.')}>Create invite code</button>}
+            {!isLead && !selectedCompleted && team.leader.id === user?.id && team.memberships.length > 1 && <label className="hackathon-transfer-lead">Transfer leadership<select defaultValue="" onChange={(event) => { if (event.target.value) act(() => portalApi(`/api/teams/${team.id}/leadership/`, { method: 'POST', body: JSON.stringify({ user_id: Number(event.target.value) }) }), 'Team leadership transferred.') }}><option value="" disabled>Select a teammate</option>{team.memberships.filter((member) => member.user.id !== user?.id).map((member) => <option key={member.user.id} value={member.user.id}>{member.user.full_name}</option>)}</select></label>}
+            {!isLead && !participationLocked && team.memberships.some((membership) => membership.user.id === user?.id) && <button className="portal-secondary-button" disabled={busy} onClick={() => act(() => portalApi(`/api/teams/${team.id}/leave/`, { method: 'POST', body: JSON.stringify({}) }), 'You left the team.')}>Leave team</button>}
             </>}
           </article>
-        ))}</div>
-      ) : teams.length ? <div className="portal-empty"><strong>No teams match these filters</strong><p>Clear a filter to see the registered teams.</p></div> : isLead ? <div className="portal-empty"><strong>No teams yet</strong><p>Teams appear here after students register.</p></div> : (
+          )
+        })}</div>
+      ) : teams.length ? <div className="portal-empty"><strong>No teams match these filters</strong><p>Clear a filter to see the registered teams.</p></div> : isLead ? <div className="portal-empty"><strong>No teams yet</strong><p>Teams appear here after students register.</p></div> : (currentRegistration || selectedRegistrationClosed) ? (
+        <div className="portal-empty hackathon-ended-panel">
+          <Flag size={22} />
+          <strong>{selectedCompleted ? 'This hackathon has ended' : currentRegistration ? "You're registered" : 'Registration is closed'}</strong>
+          <p>{currentRegistration
+            ? `You took part${currentRegistration.team_name ? ` as ${currentRegistration.team_name}` : ''}. Your round progress is below, and points are on the Leaderboard.`
+            : selectedCompleted ? 'Registrations are closed. See the Leaderboard for the results.' : 'New teams can no longer register for this hackathon.'}</p>
+          <button type="button" className="portal-secondary-button" onClick={() => setTab('leaderboard')}><BarChart3 size={15} /> View leaderboard</button>
+        </div>
+      ) : (
         <form onSubmit={createTeam} className="hackathon-create-team-panel">
           <div className="hackathon-create-team-heading"><span className="portal-kicker">PARTICIPATION</span><h3>{selected?.allow_teams ? 'Build something together.' : 'Enter as a solo participant.'}</h3><p>{selected?.allow_teams ? 'Create a team for the selected hackathon, then share its one-time invite code.' : 'Your registration will be saved as an individual entry.'}</p></div>
           <div className="hackathon-create-team-domains"><DomainPicker hackathon={selected} value={selected ? domainsFor(selected.id) : []} onChange={(ids) => selected && setDomainsFor(selected.id, ids)} /></div>
@@ -877,6 +948,7 @@ export default function HackathonWorkspace({
                   <span className="portal-kicker">HACKATHON MANAGEMENT</span>
                   <h2>{selected.title}</h2>
                   <span className={`portal-status-badge status-${selected.is_published ? eventStatus(selected).toLowerCase() : 'unpublished'}`}>{selected.is_published ? eventStatus(selected) : 'Unpublished'}</span>
+                  <PhaseBand phase={hackathonPhase(selected)} inline />
                   {(selected.short_description || selected.description) && <p>{selected.short_description || selected.description}</p>}
                 </div>
                 <div className="hackathon-management-facts">

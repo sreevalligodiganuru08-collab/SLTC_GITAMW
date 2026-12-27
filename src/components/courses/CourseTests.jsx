@@ -7,7 +7,7 @@ import {
 } from './courseUtils.jsx'
 
 const STATE_LABELS = { upcoming: 'Upcoming', open: 'Open now', closed: 'Closed' }
-const STATE_TONES = { upcoming: 'tone-gold', open: 'tone-green', closed: 'tone-muted' }
+const STATE_TONES = { upcoming: 'tone-blue', open: 'tone-red', closed: 'tone-muted' }
 let questionKey = 0
 const nextKey = () => { questionKey += 1; return `new-${questionKey}` }
 const blankQuestion = () => ({ key: nextKey(), prompt: '', options: ['', ''], answer: null, marks: 1 })
@@ -237,7 +237,7 @@ function StudentTestCard({ test, busy, onStart, onReview }) {
     <article className="course-test-card">
       <div className="course-test-card-top">
         <span className="course-tag tone-navy">{TEST_TYPES[test.test_type]}</span>
-        <span className={`course-tag ${submitted ? 'tone-green' : STATE_TONES[test.state]}`}>{submitted ? 'Submitted' : attempt ? 'In progress' : STATE_LABELS[test.state]}</span>
+        <span className={`course-tag ${submitted ? 'tone-green' : attempt ? 'tone-teal' : STATE_TONES[test.state]}`}>{submitted ? 'Submitted' : attempt ? 'In progress' : STATE_LABELS[test.state]}</span>
       </div>
       <h4>{test.title}</h4>
       {test.topic && <p className="course-muted">{test.topic}</p>}
@@ -501,7 +501,7 @@ function TestResults({ testId, onBack }) {
                   <tr key={attempt.student.id}>
                     <td><strong>{attempt.student.full_name}</strong><small>{attempt.student.roll_number || attempt.student.username}</small></td>
                     <td>{attempt.student.branch} · {attempt.student.year_of_study ? `Year ${attempt.student.year_of_study}` : ''}</td>
-                    <td><span className={`course-tag ${attempt.status === 'submitted' ? 'tone-green' : 'tone-gold'}`}>{attempt.status === 'submitted' ? 'Submitted' : 'In progress'}</span></td>
+                    <td><span className={`course-tag ${attempt.status === 'submitted' ? 'tone-green' : 'tone-teal'}`}>{attempt.status === 'submitted' ? 'Submitted' : 'In progress'}</span></td>
                     <td>{attempt.submitted_at ? dateLabel(attempt.submitted_at) : '—'}</td>
                     <td>{attempt.status === 'submitted' ? <strong>{attempt.score} / {attempt.max_score}</strong> : '—'}</td>
                   </tr>

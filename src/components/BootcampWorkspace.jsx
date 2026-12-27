@@ -220,7 +220,7 @@ function BootcampManager({ bootcamp, registrations, legacyFeedback, busy, onUpda
             <div className="hackathon-management-title">
               <span className="portal-kicker">BOOTCAMP MANAGEMENT</span>
               <h2>{bootcamp.title}</h2>
-              <span className={`portal-status-badge ${stateClass}`}>{bootcamp.is_published ? stateLabel : 'Unpublished'}</span>
+              <span className={`portal-status-badge ${bootcamp.is_published ? stateClass : 'status-unpublished'}`}>{bootcamp.is_published ? stateLabel : 'Unpublished'}</span>
               {(bootcamp.short_description || bootcamp.description) && <p>{bootcamp.short_description || bootcamp.description}</p>}
             </div>
             <div className="hackathon-management-facts">
@@ -502,7 +502,7 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
                     <article className={`hackathon-listing-card${isLead ? ' hackathon-lead-listing-card' : ''}`} key={item.id}>
                       <div className="hackathon-listing-banner-wrap">
                         <Poster item={item} />
-                        <span className={`portal-status-badge ${className}`}>{isLead && !item.is_published ? 'Unpublished' : label}</span>
+                        <span className={`portal-status-badge ${isLead && !item.is_published ? 'status-unpublished' : className}`}>{isLead && !item.is_published ? 'Unpublished' : label}</span>
                       </div>
                       <div className="hackathon-listing-copy">
                         <h2>{item.title}</h2>

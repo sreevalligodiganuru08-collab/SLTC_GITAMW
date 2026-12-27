@@ -124,8 +124,15 @@ class SessionQrAndJoinTests(AttendanceTestBase):
         payload = joined.data["pass"]["qr_payload"]
         self.assertTrue(payload.startswith(PASS_PAYLOAD_PREFIX))
         # The pass carries only an opaque token: nothing that names the student or bootcamp.
-        for value in (self.student.username, str(self.registration.pk), str(self.bootcamp.pk), "qrstudent"):
-            self.assertNotIn(value, payload[len(PASS_PAYLOAD_PREFIX):])
+        token = payload[len(PASS_PAYLOAD_PREFIX):]
+        for value in (self.student.username, "qrstudent"):
+            self.assertNotIn(value, token)
+        # Ids are one or two digits here, which a random token may contain by chance,
+        # so check the token is not built from them rather than searching for the digits.
+        for value in (str(self.registration.pk), str(self.bootcamp.pk)):
+            self.assertNotEqual(token, value)
+            self.assertFalse(token.startswith(value + ":") or token.endswith(":" + value))
+        self.assertGreaterEqual(len(token), 32)
         stored = BootcampSessionPass.objects.get(registration=self.registration)
         self.assertEqual(stored.token_hash, hash_token(parse_pass_payload(payload)))
         again = self.join(code="https://portal.example/?bootcamp_join={}".format(self.session.join_code), method="link")

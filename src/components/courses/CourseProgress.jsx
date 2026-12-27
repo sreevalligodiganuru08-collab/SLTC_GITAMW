@@ -7,7 +7,7 @@ import {
 } from './courseUtils.jsx'
 
 const STATUS_LABELS = { not_started: 'Not started', ongoing: 'In progress', completed: 'Completed' }
-const STATUS_TONES = { not_started: 'tone-muted', ongoing: 'tone-gold', completed: 'tone-green' }
+const STATUS_TONES = { not_started: 'tone-muted', ongoing: 'tone-teal', completed: 'tone-emerald' }
 
 function csvCell(value) {
   let text = value === null || value === undefined ? '' : String(value)
@@ -271,7 +271,7 @@ function LeadProgress({ course, notify }) {
                     <td>{row.tasks_submitted}/{row.tasks_total}<small>{row.tasks_approved} approved · {percentLabel(row.task_percent)}</small></td>
                     <td><strong>{percentLabel(row.performance_percent)}</strong></td>
                     <td>{row.feedback_submitted ? <CircleCheck size={16} className="course-icon-ok" aria-label="Submitted" /> : <span className="course-muted">—</span>}</td>
-                    <td>{row.certificate ? <span className={`course-tag ${row.certificate.status === 'published' ? 'tone-green' : 'tone-gold'}`}>{row.certificate.status === 'published' ? 'Issued' : 'Draft'}</span> : <span className="course-muted">—</span>}</td>
+                    <td>{row.certificate ? <span className={`course-tag ${row.certificate.status === 'published' ? 'tone-green' : 'tone-muted'}`}>{row.certificate.status === 'published' ? 'Issued' : 'Draft'}</span> : <span className="course-muted">—</span>}</td>
                     <td><span className={`course-tag ${STATUS_TONES[row.status]}`}>{STATUS_LABELS[row.status]}</span></td>
                     <td>
                       {row.status === 'completed'

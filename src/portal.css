@@ -3216,3 +3216,12 @@
 .bootcamp-modal-backdrop{position:fixed;inset:0;z-index:100;background:rgba(13,31,53,.45);display:grid;place-items:center;padding:20px}.bootcamp-modal{width:min(560px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:16px;padding:20px;display:grid;gap:12px}.bootcamp-modal-heading{display:flex;justify-content:space-between}.bootcamp-modal-heading h2{margin:4px 0}.bootcamp-modal-heading button{border:0;background:transparent;cursor:pointer}.bootcamp-modal label input{width:100%;box-sizing:border-box}
 @media(max-width:1000px){.bootcamp-card-grid,.bootcamp-certificate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bootcamp-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.bootcamp-card-grid,.bootcamp-certificate-grid,.bootcamp-details-grid,.bootcamp-form-grid{grid-template-columns:1fr}.bootcamp-toolbar{display:grid}.bootcamp-toolbar select{width:100%}.bootcamp-metrics{grid-template-columns:1fr 1fr}.bootcamp-details-heading{align-items:start;gap:12px}.bootcamp-details-banner{height:180px}.bootcamp-registration-list article{display:grid}.bootcamp-registration-status{justify-items:start}.bootcamp-form .bootcamp-wide{grid-column:auto}}
+
+/* Completed hackathons stand out with an emerald edge; status colours live in status-colors.css. */
+.hackathon-listing-card.is-completed { border-color: rgba(5,150,105,.5); box-shadow: 0 0 0 1px rgba(5,150,105,.2), 0 14px 34px rgba(7,27,58,.08); }
+.hackathon-registration-status.is-completed { color: #047857; font-weight: 700; }
+.hackathon-listing-card.is-completed .portal-primary-button { display: inline-flex; align-items: center; gap: 8px; }
+.hackathon-ended-panel { display: grid; justify-items: center; gap: 8px; border: 1px solid rgba(5,150,105,.35); background: linear-gradient(180deg, #ecfdf5, #fffefa); }
+.hackathon-ended-panel > svg { color: #059669; }
+.hackathon-ended-panel .portal-secondary-button { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; }
+

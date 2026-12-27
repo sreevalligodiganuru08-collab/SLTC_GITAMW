@@ -511,6 +511,9 @@ class HackathonSerializer(EventScheduleMixin, ManagedFieldsMixin, serializers.Mo
 
     def update(self, instance, validated_data):
         domains = validated_data.pop("domains", None)
+        # An edit without a new image keeps the current banner; an empty value never erases it.
+        if "banner" in validated_data and not validated_data["banner"]:
+            validated_data.pop("banner")
         with transaction.atomic():
             locked_instance = Hackathon.objects.select_for_update().get(pk=instance.pk)
             was_fee_enabled = locked_instance.registration_fee_enabled

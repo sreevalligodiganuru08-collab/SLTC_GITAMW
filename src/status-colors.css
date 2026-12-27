@@ -1,0 +1,75 @@
+/*
+ * One colour per status, everywhere (courses, bootcamps, hackathons):
+ *   live / ongoing / open now ...... red, pulsing dot (the familiar "LIVE" signal)
+ *   upcoming ....................... blue
+ *   registration open / in progress  teal
+ *   completed / ended .............. bright emerald green, with a tick
+ *   draft / unpublished ............ orange, dashed: not visible to students yet
+ *   pending / awaiting ............. amber
+ *   rejected / failed .............. rose
+ *   closed / not started ........... slate (nothing to act on)
+ * The `html` prefix lets these win over older per-module badge colours.
+ */
+
+html .portal-status-badge { gap: 6px; padding: 5px 11px; border: 1px solid transparent; font-size: 11.5px; font-weight: 800; letter-spacing: .02em; line-height: 1.2; }
+
+/* Live / ongoing */
+html .portal-status-badge:is(.status-ongoing, .status-live) { color: #991b1b; background: #fee2e2; border-color: #fca5a5; }
+html .portal-status-badge:is(.status-ongoing, .status-live)::before { content: ''; width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: #dc2626; box-shadow: 0 0 0 0 rgba(220,38,38,.6); animation: status-live-pulse 1.6s ease-out infinite; }
+
+/* Upcoming */
+html .portal-status-badge.status-upcoming { color: #1e40af; background: #dbeafe; border-color: #93c5fd; }
+html .portal-status-badge.status-upcoming::before { content: ''; width: 8px; height: 8px; flex: 0 0 8px; border: 2px solid #2563eb; border-radius: 50%; box-sizing: border-box; }
+
+/* Completed / ended */
+html .portal-status-badge.status-completed { color: #065f46; background: #d1fae5; border-color: #34d399; }
+html .portal-status-badge.status-completed::before { content: '✓'; font-size: 11px; font-weight: 900; line-height: 1; }
+html .portal-status-badge.status-completed > svg { display: none; }
+
+/* Draft / unpublished */
+html .portal-status-badge:is(.status-unpublished, .status-draft) { color: #9a3412; background: #ffedd5; border: 1px dashed #fb923c; }
+html .portal-status-badge.status-not-submitted { color: #334155; background: #f1f5f9; border: 1px dashed #94a3b8; }
+
+/* Pending / awaiting / processing */
+html .portal-status-badge:is(.status-pending, .status-awaiting_payment, .status-processing, .status-payment_processing, .status-recovery-needed) { color: #92400e; background: #fef3c7; border-color: #fcd34d; }
+
+/* Positive outcomes */
+html .portal-status-badge:is(.status-successful, .status-accepted, .status-submitted, .status-confirmed, .status-approved) { color: #065f46; background: #d1fae5; border-color: #6ee7b7; }
+html .portal-status-badge:is(.status-reviewed, .status-evaluated) { color: #3730a3; background: #e0e7ff; border-color: #a5b4fc; }
+
+/* Negative outcomes */
+html .portal-status-badge:is(.status-failed, .status-cancelled, .status-rejected, .status-needs_changes, .status-refunded) { color: #9f1239; background: #ffe4e6; border-color: #fda4af; }
+html .portal-status-badge.status-closed { color: #334155; background: #f1f5f9; border-color: #cbd5e1; }
+
+/* Over a poster: solid fills so the tag reads on any image. */
+html :is(.hackathon-listing-banner-wrap, .ep-poster, .portal-hackathon-poster) > .portal-status-badge { gap: 7px; padding: 7px 14px; color: #fff; border-color: rgba(255,255,255,.6); box-shadow: 0 6px 16px rgba(7,27,58,.28); font-size: 13px; letter-spacing: .03em; text-transform: uppercase; }
+html :is(.hackathon-listing-banner-wrap, .ep-poster, .portal-hackathon-poster) > .portal-status-badge:is(.status-ongoing, .status-live) { background: #dc2626; }
+html :is(.hackathon-listing-banner-wrap, .ep-poster, .portal-hackathon-poster) > .portal-status-badge:is(.status-ongoing, .status-live)::before { background: #fff; box-shadow: 0 0 0 0 rgba(255,255,255,.7); animation-name: status-live-pulse-light; }
+html :is(.hackathon-listing-banner-wrap, .ep-poster, .portal-hackathon-poster) > .portal-status-badge.status-upcoming { background: #2563eb; }
+html :is(.hackathon-listing-banner-wrap, .ep-poster, .portal-hackathon-poster) > .portal-status-badge.status-upcoming::before { border-color: #fff; }
+html :is(.hackathon-listing-banner-wrap, .ep-poster, .portal-hackathon-poster) > .portal-status-badge.status-completed { background: #059669; }
+html :is(.hackathon-listing-banner-wrap, .ep-poster, .portal-hackathon-poster) > .portal-status-badge:is(.status-unpublished, .status-draft) { color: #fff; background: #ea580c; border-style: dashed; }
+
+/* Course tags share the palette */
+html .course-tag.tone-blue { color: #1e40af; background: #dbeafe; }
+html .course-tag.tone-teal { color: #115e59; background: #ccfbf1; }
+html .course-tag.tone-emerald { color: #065f46; background: #d1fae5; }
+html .course-tag.tone-amber { color: #92400e; background: #fef3c7; }
+html .course-tag.tone-rose { color: #9f1239; background: #ffe4e6; }
+html .course-tag.tone-red { color: #991b1b; background: #fee2e2; }
+html .course-tag.tone-green { color: #065f46; background: #d1fae5; }
+html .course-tag.tone-muted { color: #334155; background: #f1f5f9; }
+
+/* Registration, attendance and feedback badges */
+html .ep-badge:is(.published, .present, .used, .submitted, .eligible, .approved, .passed) { color: #065f46; background: #d1fae5; }
+html .ep-badge.open { color: #991b1b; background: #fee2e2; }
+html .ep-badge:is(.pending, .awaiting_quiz) { color: #92400e; background: #fef3c7; }
+html .ep-badge:is(.in_progress) { color: #115e59; background: #ccfbf1; }
+html .ep-badge.draft { color: #9a3412; background: #ffedd5; }
+html .ep-badge:is(.absent, .rejected, .failed, .revoked) { color: #9f1239; background: #ffe4e6; }
+html .ep-badge:is(.closed, .expired) { color: #334155; background: #f1f5f9; }
+html .ep-badge.ready { color: #1e40af; background: #dbeafe; }
+
+@keyframes status-live-pulse { 0% { box-shadow: 0 0 0 0 rgba(220,38,38,.6); } 70% { box-shadow: 0 0 0 6px rgba(220,38,38,0); } 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0); } }
+@keyframes status-live-pulse-light { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.75); } 70% { box-shadow: 0 0 0 6px rgba(255,255,255,0); } 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } }
+@media (prefers-reduced-motion: reduce) { html .portal-status-badge::before { animation: none !important; } }
