@@ -6,6 +6,7 @@ import QrCameraScanner from './QrCameraScanner.jsx'
 import QuizRunner from './QuizRunner.jsx'
 import { PASS_LABELS, dateTime, day } from './format.js'
 import '../../eventPortal.css'
+import StatusBadge from '../StatusBadge.jsx'
 
 function fileSafe(text) {
   return String(text || 'session').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
@@ -267,7 +268,7 @@ export default function StudentAttendance({ pendingJoinCode, onJoinCodeUsed }) {
                 <span className="ep-small">{state.session.bootcamp_title} · {day(state.session.session_date)}</span>
               </div>
               <div className="ep-actions">
-                <span className={`ep-badge ${tone}`}>{label}</span>
+                <StatusBadge className="ep-badge" status={tone} label={label} />
                 <button type="button" className={state.pass?.status === 'ready' || state.pass?.status === 'awaiting_quiz' ? 'portal-primary-button' : 'portal-secondary-button'} onClick={() => setOpen(state)}>
                   {state.pass?.status === 'ready' ? 'Show my pass' : state.pass?.status === 'awaiting_quiz' ? 'Take quiz' : 'Details'}
                 </button>

@@ -16,6 +16,7 @@ import CourseTasks from './CourseTasks.jsx'
 import CourseTests from './CourseTests.jsx'
 import { EmptyPanel, cohortLabel, courseDates, eligibilityLabel, useCourseData, yearLabel } from './courseUtils.jsx'
 import '../../courses.css'
+import StatusBadge from '../StatusBadge.jsx'
 
 const STUDENT_TABS = [
   ['details', 'Course details', BookOpen],
@@ -41,15 +42,14 @@ const LEAD_TABS = [
 const ENROLLMENT_LABELS = { ongoing: 'In progress', completed: 'Completed' }
 
 function courseStatus(course, isLead) {
-  if (isLead && !course.is_published) return { label: 'Unpublished', className: 'status-unpublished' }
-  if (!isLead && course.enrollment?.status === 'completed') return { label: 'Completed', className: 'status-completed' }
+  if (isLead && !course.is_published) return { label: 'Unpublished', tone: 'draft' }
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   const start = course.starts_on ? new Date(`${course.starts_on}T00:00:00`) : null
   const end = course.ends_on ? new Date(`${course.ends_on}T23:59:59`) : null
-  if (start && start > today) return { label: 'Upcoming', className: 'status-upcoming' }
-  if (end && end < today) return { label: 'Ended', className: 'status-completed' }
-  return { label: 'Ongoing', className: 'status-ongoing status-live' }
+  if (start && start > today) return { label: 'Upcoming', tone: 'upcoming' }
+  if (end && end < today) return { label: 'Ended', tone: 'completed' }
+  return { label: 'Ongoing', tone: 'live' }
 }
 
 function CourseCard({ course, isLead, busy, onOpen }) {
@@ -61,7 +61,7 @@ function CourseCard({ course, isLead, busy, onOpen }) {
         {course.banner_download
           ? <img className="hackathon-listing-banner" src={course.banner_download} alt={`${course.title} banner`} />
           : <div className="hackathon-listing-banner hackathon-listing-banner-placeholder">SLTC COURSE</div>}
-        <span className={`portal-status-badge ${status.className}`}>{status.label}</span>
+        <StatusBadge tone={status.tone} label={status.label} />
       </div>
       <div className="hackathon-listing-copy">
         <h2>{course.title}</h2>
@@ -274,7 +274,7 @@ export default function CourseWorkspace({ courses, isLead, user, onReload, focus
               <div className="hackathon-management-title">
                 <span className="portal-kicker">{isLead ? 'COURSE MANAGEMENT' : 'SLTC COURSE'}</span>
                 <h2>{course.title}</h2>
-                <span className={`portal-status-badge ${status.className}`}>{status.label}</span>
+                <StatusBadge tone={status.tone} label={status.label} />
                 {(course.short_description || course.description) && <p>{course.short_description || course.description}</p>}
               </div>
               <div className="hackathon-management-facts">

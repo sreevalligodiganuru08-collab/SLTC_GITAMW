@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ChevronDown, ChevronUp, ExternalLink, FileVideo, Image as ImageGlyph, Link2, ListChecks, Paperclip, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
+import StatusBadge from '../StatusBadge.jsx'
 import {
   EmptyPanel, Linkified, TASK_STATES, dateLabel, fileSize, fromLocalInput, jsonBody, toLocalInput,
   useCourseAction, useCourseData,
@@ -10,10 +11,6 @@ const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp']
 const VIDEO_EXTENSIONS = ['.mp4', '.mov', '.webm']
 const IMAGE_LIMIT = 10 * 1024 * 1024
 const VIDEO_LIMIT = 50 * 1024 * 1024
-const STATE_TONES = {
-  open: 'tone-gold', submitted: 'tone-navy', approved: 'tone-green', needs_changes: 'tone-red',
-  late_allowed: 'tone-gold', closed: 'tone-muted',
-}
 
 function extensionOf(name) {
   const match = /\.[^.]+$/.exec(name || '')
@@ -170,8 +167,8 @@ function StudentTaskCard({ task, notify, open, onToggle, onSubmitted }) {
         <div>
           <div className="course-tag-row">
             {task.week_number && <span className="course-tag tone-navy">Week {task.week_number}</span>}
-            <span className={`course-tag ${STATE_TONES[task.state]}`}>{TASK_STATES[task.state]}</span>
-            {submission?.is_late && <span className="course-tag tone-red">Late</span>}
+            <StatusBadge className="course-tag" status={task.state} label={TASK_STATES[task.state]} />
+            {submission?.is_late && <StatusBadge className="course-tag" status="late" />}
           </div>
           <h4>{task.title}</h4>
           <small>{dueLabel(task)} · {acceptedLabel(task)} · {task.max_score} marks</small>
@@ -343,8 +340,8 @@ function ReviewCard({ submission, task, notify, onReviewed }) {
           <small>{[submission.student.roll_number, submission.student.branch, submission.student.year_of_study && `Year ${submission.student.year_of_study}`].filter(Boolean).join(' · ')}</small>
         </div>
         <div className="course-tag-row">
-          {submission.is_late && <span className="course-tag tone-red">Late</span>}
-          <span className={`course-tag ${STATE_TONES[submission.status]}`}>{TASK_STATES[submission.status]}</span>
+          {submission.is_late && <StatusBadge className="course-tag" status="late" />}
+          <StatusBadge className="course-tag" status={submission.status} label={TASK_STATES[submission.status]} />
         </div>
       </header>
       <small className="course-muted">Submitted {dateLabel(submission.submitted_at)}</small>
@@ -444,8 +441,8 @@ function LeadTasks({ course, notify, onCourseChanged }) {
               <div className="course-list-main">
                 <div className="course-tag-row">
                   {task.week_number && <span className="course-tag tone-navy">Week {task.week_number}</span>}
-                  <span className={`course-tag ${task.is_published ? 'tone-green' : 'tone-muted'}`}>{task.is_published ? 'Published' : 'Draft'}</span>
-                  {task.pending_count > 0 && <span className="course-tag tone-gold">{task.pending_count} to review</span>}
+                  <StatusBadge className="course-tag" status={task.is_published ? 'published' : 'draft'} />
+                  {task.pending_count > 0 && <StatusBadge className="course-tag" status="to_review" label={`${task.pending_count} to review`} />}
                 </div>
                 <h4>{task.title}</h4>
                 <small>{dueLabel(task)} · {acceptedLabel(task)} · {task.max_score} marks{task.allow_late ? ' · late allowed' : ''}</small>

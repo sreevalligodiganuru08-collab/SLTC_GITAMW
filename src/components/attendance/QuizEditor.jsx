@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
 import { moveItem } from '../../lib/feedbackForm.js'
 import { dateTime } from './format.js'
+import StatusBadge from '../StatusBadge.jsx'
 
 const KINDS = [['mcq', 'Multiple choice'], ['true_false', 'True / False'], ['short_answer', 'Short answer']]
 
@@ -80,7 +81,7 @@ export default function QuizEditor({ sessionId, onClose, onChanged }) {
             {quiz && <p className="ep-small">{quiz.required ? 'Mandatory' : 'Optional'} · {quiz.duration_minutes} min · pass mark {quiz.pass_mark}% · {quiz.question_count || 'all'} question{quiz.question_count === 1 ? '' : 's'} per student · {quiz.max_attempts} attempt{quiz.max_attempts === 1 ? '' : 's'}</p>}
           </div>
           <div className="ep-actions">
-            {quiz && <span className={`ep-badge ${quiz.status}`}>{quiz.status}</span>}
+            {quiz && <StatusBadge className="ep-badge" status={quiz.status} />}
             <button type="button" className="ep-icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button>
           </div>
         </div>
@@ -158,7 +159,7 @@ export default function QuizEditor({ sessionId, onClose, onChanged }) {
                       <td><strong>{attempt.name}</strong><small>{attempt.username}</small></td>
                       <td>{attempt.attempt}</td>
                       <td>{attempt.status === 'in_progress' ? '—' : `${attempt.score}/${attempt.total} (${attempt.percentage}%)`}</td>
-                      <td><span className={`ep-badge ${attempt.status === 'in_progress' ? 'in_progress' : attempt.passed ? 'passed' : attempt.status === 'expired' ? 'expired' : 'failed'}`}>{attempt.status === 'in_progress' ? 'In progress' : attempt.passed ? 'Passed' : attempt.status === 'expired' ? 'Timed out' : 'Not passed'}</span>{attempt.auto_submitted && <small>Auto-submitted</small>}</td>
+                      <td><StatusBadge className="ep-badge" status={attempt.status === 'in_progress' ? 'in_progress' : attempt.passed ? 'passed' : attempt.status === 'expired' ? 'expired' : 'failed'}>{attempt.status === 'in_progress' ? 'In progress' : attempt.passed ? 'Passed' : attempt.status === 'expired' ? 'Timed out' : 'Not passed'}</StatusBadge>{attempt.auto_submitted && <small>Auto-submitted</small>}</td>
                       <td>{dateTime(attempt.submitted_at)}</td>
                     </tr>
                   ))}</tbody>

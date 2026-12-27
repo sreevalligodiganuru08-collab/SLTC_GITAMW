@@ -1,44 +1,29 @@
 /* Hackathon phase highlight, completed team records, banner preview, and the countdown dock. */
 
-/* ---------- Phase band over each hackathon poster (lead and student cards) ---------- */
-.hackathon-phase-band { position: absolute; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 9px 16px; color: #fff; background: rgba(51,65,85,.9); backdrop-filter: blur(2px); }
-.hackathon-phase-band strong { font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
-.hackathon-phase-band span { margin-left: auto; overflow: hidden; font-size: 12px; font-weight: 700; opacity: .9; text-overflow: ellipsis; white-space: nowrap; }
-.hackathon-phase-band svg { flex: 0 0 auto; }
-.hackathon-phase-band.phase-completed { background: linear-gradient(90deg, rgba(4,120,87,.96), rgba(16,185,129,.92)); }
-.hackathon-phase-band.phase-live { background: linear-gradient(90deg, rgba(185,28,28,.96), rgba(239,68,68,.92)); }
+/* ---------- Phase strip over each hackathon poster (lead and student cards) ----------
+   Neutral SLTC navy: the status colour lives only on the badge (status-colors.css). */
+.hackathon-phase-band { position: absolute; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 9px 16px; color: #fffefa; background: rgba(7,27,58,.86); backdrop-filter: blur(2px); }
+.hackathon-phase-band strong { font-size: 12.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.hackathon-phase-band span { margin-left: auto; overflow: hidden; font-size: 12px; font-weight: 600; opacity: .88; text-overflow: ellipsis; white-space: nowrap; }
+.hackathon-phase-band svg { flex: 0 0 auto; color: #eac66d; }
 .hackathon-phase-band.phase-live svg { animation: phase-pulse 1.6s ease-in-out infinite; }
-.hackathon-phase-band.phase-registration { background: linear-gradient(90deg, rgba(15,118,110,.95), rgba(20,184,166,.9)); }
-.hackathon-phase-band.phase-upcoming { background: linear-gradient(90deg, rgba(29,78,216,.95), rgba(59,130,246,.9)); }
-.hackathon-phase-band.phase-draft { background: linear-gradient(90deg, rgba(194,65,12,.95), rgba(249,115,22,.9)); }
 
-/* Inline form, used beside titles in the lead management header and the student team space. */
-.hackathon-phase-band.is-inline { position: static; display: inline-flex; max-width: 100%; margin: 8px 0 0; padding: 6px 12px; border: 0; border-radius: 999px; box-shadow: none; backdrop-filter: none; }
-.hackathon-phase-band.is-inline strong { font-size: 11.5px; }
-.hackathon-phase-band.is-inline span { margin-left: 4px; font-size: 11.5px; }
-.hackathon-phase-band.is-inline.phase-completed { color: #065f46; background: #d1fae5; }
-.hackathon-phase-band.is-inline.phase-live { color: #991b1b; background: #fee2e2; }
-.hackathon-phase-band.is-inline.phase-registration { color: #115e59; background: #ccfbf1; }
-.hackathon-phase-band.is-inline.phase-upcoming { color: #1e40af; background: #dbeafe; }
-.hackathon-phase-band.is-inline.phase-draft { color: #9a3412; background: #ffedd5; }
-
-.hackathon-listing-card.phase-live { border-color: rgba(220,38,38,.4); box-shadow: 0 0 0 1px rgba(220,38,38,.15), 0 14px 34px rgba(7,27,58,.1); }
-.hackathon-listing-card.phase-registration { border-color: rgba(13,148,136,.4); }
-.hackathon-listing-card.phase-upcoming { border-color: rgba(37,99,235,.3); }
+/* Inline: badge + detail beside a title (lead management header, student team space). */
+.hackathon-phase-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.hackathon-phase-inline small { color: #5b6475; font-size: 12.5px; font-weight: 600; }
 
 @keyframes phase-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.88); } }
 
 /* ---------- Student team card once the event is over or work is submitted ---------- */
-.hackathon-team-card.is-completed { border-color: rgba(5,150,105,.45); box-shadow: 0 0 0 1px rgba(5,150,105,.18), 0 14px 30px rgba(7,27,58,.07); }
-.hackathon-team-points { display: grid; gap: 10px; margin-top: 14px; padding: 14px 16px; border: 1px solid rgba(5,150,105,.3); border-radius: 14px; background: linear-gradient(180deg, #ecfdf5, #fffefa); }
+.hackathon-team-points { display: grid; gap: 10px; margin-top: 14px; padding: 14px 16px; border: 1px solid rgba(16,42,82,.12); border-radius: 14px; background: #fffdf7; }
 .hackathon-team-points-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .hackathon-team-points-heading > strong { color: #071b3a; font-size: 22px; font-weight: 800; }
-.hackathon-team-points-heading strong small { color: #047857; font-size: 12px; font-weight: 700; }
+.hackathon-team-points-heading strong small { color: #9a7424; font-size: 12px; font-weight: 700; }
 .hackathon-team-points-heading > small { color: #6b7280; font-size: 12px; text-align: right; }
 .hackathon-team-points ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .hackathon-team-points li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.75); }
 .hackathon-team-points li > span:first-child { display: grid; gap: 1px; min-width: 0; color: #102a52; font-size: 13.5px; }
-.hackathon-team-points li b { color: #047857; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.hackathon-team-points li b { color: #9a7424; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
 .hackathon-team-points li > strong { color: #071b3a; font-size: 16px; white-space: nowrap; }
 .hackathon-team-points li > strong small { color: #6b7280; font-size: 12px; font-weight: 600; }
 .hackathon-team-points .portal-secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
@@ -50,64 +35,145 @@
 .hackathon-builder-banner-figure .portal-small-button { justify-self: start; margin-top: 4px; }
 @media (max-width: 640px) { .hackathon-builder-banner-figure { flex-direction: column; align-items: flex-start; } }
 
-/* ---------- Countdown dock (students), fixed top right on every tab ---------- */
-.countdown-dock { position: fixed; top: 80px; right: 22px; z-index: 1100; display: grid; width: min(300px, calc(100vw - 28px)); overflow: hidden; border: 1px solid rgba(234,198,109,.55); border-radius: 16px; color: #fffefa; background: linear-gradient(150deg, #071b3a, #143765); box-shadow: 0 18px 42px rgba(7,27,58,.3); animation: countdown-in .35s ease-out; }
-.countdown-dock-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 0 14px; color: #eac66d; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
-.countdown-dock-head span { display: inline-flex; align-items: center; gap: 6px; }
-.countdown-dock-head button { display: grid; width: 26px; height: 26px; place-items: center; border: 0; border-radius: 8px; color: #fffefa; background: rgba(255,255,255,.1); cursor: pointer; }
-.countdown-dock-head button:hover { background: rgba(255,255,255,.2); }
-.countdown-featured { display: grid; gap: 4px; padding: 8px 14px 12px; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
-.countdown-featured-label { font-size: 14px; font-weight: 800; }
-.countdown-featured-meta { overflow: hidden; color: rgba(255,254,250,.72); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
-.countdown-featured .countdown-digits { font-size: 24px; }
-.countdown-digits { display: inline-flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; }
-.countdown-digits b { font-weight: 800; }
-.countdown-digits i { margin-right: 5px; color: #eac66d; font-size: .55em; font-style: normal; font-weight: 700; }
-.countdown-list { display: grid; gap: 4px; margin: 0; padding: 0 8px 4px; list-style: none; }
-.countdown-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px; border: 0; border-radius: 10px; color: inherit; background: rgba(255,255,255,.07); text-align: left; cursor: pointer; }
-.countdown-row:hover { background: rgba(255,255,255,.14); }
-.countdown-row-copy { display: grid; min-width: 0; }
-.countdown-row-copy strong { overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
-.countdown-row-copy small { overflow: hidden; color: rgba(255,254,250,.65); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.countdown-row .countdown-digits { flex: 0 0 auto; font-size: 13px; }
-.countdown-row.urgency-urgent .countdown-digits b { color: #ffb4a8; }
-.countdown-row.urgency-soon .countdown-digits b { color: #fcd34d; }
-.countdown-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 7px; border: 0; border-top: 1px solid rgba(255,255,255,.1); color: #eac66d; background: rgba(0,0,0,.12); font-size: 12px; font-weight: 700; cursor: pointer; }
+/* ---------- Event countdown (students): fixed top right on every tab, bottom on phones ----------
+   Navy gradient card, thin champagne-gold edge, ivory tiles with navy digits. Status colour
+   only on the compact badges (status-colors.css). */
+:root {
+  --cd-navy-1: #0b2147; --cd-navy-2: #071a38; --cd-champagne: #d8bf86; --cd-champagne-soft: rgba(216,191,134,.55);
+  --cd-ivory: #fbf6ea; --cd-ivory-2: #f1e6cc; --cd-ink: #0a1f44; --cd-teal: #4fb3a9;
+}
 
-/* Urgency: a day or less glows gold, an hour or less pulses red. */
-.countdown-dock.urgency-soon { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.3), 0 18px 42px rgba(7,27,58,.3); }
-.countdown-dock.urgency-urgent { border-color: #f08a7b; animation: countdown-in .35s ease-out, countdown-alert 1.4s ease-in-out infinite; }
-.countdown-dock.urgency-urgent .countdown-featured .countdown-digits b { color: #ffc2b8; }
+.cd-dock { position: fixed; top: 78px; right: 22px; z-index: 1100; width: min(320px, calc(100vw - 28px)); overflow: hidden; border: 1px solid var(--cd-champagne-soft); border-radius: 18px; color: #fffefa; background: radial-gradient(120% 90% at 100% 0%, rgba(79,179,169,.12), transparent 55%), linear-gradient(160deg, var(--cd-navy-1), var(--cd-navy-2)); box-shadow: 0 18px 40px rgba(7,27,58,.32), inset 0 1px 0 rgba(255,255,255,.06); animation: cd-in .32s ease-out; }
+.cd-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 8px 6px 14px; }
+.cd-title { display: inline-flex; align-items: center; gap: 7px; color: var(--cd-champagne); font-size: 10.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+.cd-head-peek { margin-left: auto; color: #fffefa; font-size: 13px; font-weight: 700; }
+.cd-head-actions { display: inline-flex; gap: 4px; margin-left: auto; }
+.cd-head-peek + .cd-head-actions { margin-left: 6px; }
+.cd-icon-button { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid rgba(255,255,255,.1); border-radius: 9px; color: #fffefa; background: rgba(255,255,255,.06); cursor: pointer; transition: background .2s ease, border-color .2s ease; }
+.cd-icon-button:hover, .cd-icon-button:focus-visible { border-color: var(--cd-champagne-soft); background: rgba(255,255,255,.14); outline: none; }
+.cd-chevron { transition: transform .3s ease; }
+.cd-dock:not(.is-collapsed) .cd-head .cd-chevron { transform: rotate(180deg); }
 
-.countdown-pill { position: fixed; top: 80px; right: 22px; z-index: 1100; display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 28px); padding: 8px 14px; border: 1px solid rgba(234,198,109,.6); border-radius: 999px; color: #fffefa; background: #071b3a; box-shadow: 0 12px 28px rgba(7,27,58,.28); font-size: 12.5px; cursor: pointer; }
-.countdown-pill svg { color: #eac66d; }
-.countdown-pill-label { font-weight: 700; white-space: nowrap; }
-.countdown-pill .countdown-digits { font-size: 13px; }
-.countdown-pill-more { padding: 1px 7px; border-radius: 999px; color: #071b3a; background: #eac66d; font-size: 11px; font-weight: 800; }
-.countdown-pill.urgency-soon { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.3), 0 12px 28px rgba(7,27,58,.28); }
-.countdown-pill.urgency-urgent { border-color: #f08a7b; animation: countdown-alert 1.4s ease-in-out infinite; }
+/* Smooth fold for the whole panel and for the extra timers (grid-rows 0fr ↔ 1fr). */
+.cd-fold, .cd-more { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .32s ease, opacity .25s ease; }
+.cd-fold > .cd-fold-inner, .cd-more > .cd-more-inner { min-height: 0; overflow: hidden; }
+.cd-dock.is-collapsed .cd-fold { grid-template-rows: 0fr; opacity: 0; }
+.cd-more { grid-template-rows: 0fr; opacity: 0; }
+.cd-more.is-open { grid-template-rows: 1fr; opacity: 1; }
 
-@keyframes countdown-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
-@keyframes countdown-alert { 0%, 100% { box-shadow: 0 0 0 0 rgba(240,138,123,.55), 0 18px 42px rgba(7,27,58,.3); } 50% { box-shadow: 0 0 0 7px rgba(240,138,123,0), 0 18px 42px rgba(7,27,58,.3); } }
+.cd-featured { display: grid; gap: 8px; width: 100%; padding: 2px 14px 14px; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
+.cd-featured-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cd-when { color: rgba(255,254,250,.6); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.cd-featured-label { overflow: hidden; font-size: 14.5px; font-weight: 800; letter-spacing: .005em; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.cd-featured-meta { overflow: hidden; color: rgba(255,254,250,.68); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.cd-featured:hover .cd-featured-label, .cd-featured:focus-visible .cd-featured-label { color: var(--cd-champagne); }
+.cd-featured:focus-visible { outline: 2px solid var(--cd-champagne-soft); outline-offset: -4px; border-radius: 14px; }
+
+/* Ivory tiles, navy digits, tabular numerals; the seconds tile carries a soft champagne glow. */
+.cd-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.cd-tile { display: grid; justify-items: center; gap: 3px; padding: 7px 4px 6px; border: 1px solid rgba(216,191,134,.65); border-radius: 11px; background: linear-gradient(180deg, var(--cd-ivory), var(--cd-ivory-2)); box-shadow: inset 0 -2px 0 rgba(10,31,68,.08), 0 4px 10px rgba(0,0,0,.18); }
+.cd-tile-num { display: block; overflow: hidden; height: 1.15em; color: var(--cd-ink); font-size: 23px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .02em; line-height: 1.15; }
+.cd-tile-num > span { display: block; animation: cd-tick .28s ease-out; }
+.cd-tile small { color: #8a6a2c; font-size: 8.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.cd-tile.is-seconds { border-color: var(--cd-champagne); box-shadow: inset 0 -2px 0 rgba(10,31,68,.08), 0 0 0 3px rgba(216,191,134,.18), 0 0 16px rgba(216,191,134,.35); }
+
+.cd-progress { display: block; height: 4px; overflow: hidden; border-radius: 99px; background: rgba(255,255,255,.12); }
+.cd-progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cd-teal), var(--cd-champagne)); transition: width 1s linear; }
+
+/* Ending soon: the edge and seconds glow warm a little; nothing flashes. */
+.cd-dock.state-ending { border-color: var(--cd-champagne); box-shadow: 0 18px 40px rgba(7,27,58,.32), 0 0 0 3px rgba(216,191,134,.16); }
+.cd-dock.state-ending .cd-tile.is-seconds { box-shadow: inset 0 -2px 0 rgba(10,31,68,.08), 0 0 0 3px rgba(216,191,134,.28), 0 0 20px rgba(216,191,134,.5); }
+.cd-dock:is(.state-ended, .state-closed, .state-unlocked) .cd-tile { opacity: .7; }
+
+/* Extra timers */
+.cd-more-inner { display: grid; gap: 6px; margin: 0; padding: 0 10px 8px; list-style: none; }
+.cd-row { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 4px 9px; width: 100%; padding: 9px 10px 9px 9px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; color: inherit; background: rgba(255,255,255,.05); text-align: left; cursor: pointer; transition: transform .18s ease, background .18s ease, border-color .18s ease; }
+.cd-row::before { content: ''; position: absolute; top: 9px; bottom: 9px; left: 0; width: 3px; border-radius: 0 3px 3px 0; background: var(--cd-champagne-soft); }
+.cd-row.state-live::before, .cd-row.state-unlocked::before { background: var(--cd-teal); }
+.cd-row.state-upcoming::before, .cd-row.state-locked::before { background: rgba(255,255,255,.3); }
+.cd-row.state-ending::before { background: var(--cd-champagne); }
+.cd-row:hover, .cd-row:focus-visible { border-color: var(--cd-champagne-soft); background: rgba(255,255,255,.1); transform: translateX(-2px); outline: none; }
+.cd-row-icon { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 9px; color: var(--cd-champagne); background: rgba(216,191,134,.12); }
+.cd-row-copy { display: grid; min-width: 0; }
+.cd-row-copy strong { overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.cd-row-copy small { overflow: hidden; color: rgba(255,254,250,.62); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.cd-row-side { display: grid; justify-items: end; gap: 4px; }
+.cd-row .cd-progress { grid-column: 2 / -1; height: 3px; }
+.cd-row .status-badge { font-size: 10.5px; padding: 1px 7px 1px 6px; }
+
+.cd-compact { color: #fffefa; font-size: 13px; font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; }
+.cd-compact b { font-weight: 800; }
+.cd-compact i { margin-left: 1px; color: var(--cd-champagne); font-size: .8em; font-style: normal; font-weight: 700; }
+
+.cd-toggle { display: flex; width: 100%; align-items: center; justify-content: center; gap: 6px; padding: 8px; border: 0; border-top: 1px solid rgba(255,255,255,.08); color: var(--cd-champagne); background: rgba(0,0,0,.12); font-size: 12px; font-weight: 700; cursor: pointer; transition: background .2s ease; }
+.cd-toggle:hover, .cd-toggle:focus-visible { background: rgba(0,0,0,.22); outline: none; }
+.cd-toggle[aria-expanded="true"] .cd-chevron { transform: rotate(180deg); }
+
+/* Minimised pill */
+.cd-pill { position: fixed; top: 78px; right: 22px; z-index: 1100; display: inline-flex; align-items: center; gap: 9px; max-width: calc(100vw - 28px); padding: 8px 14px; border: 1px solid var(--cd-champagne-soft); border-radius: 999px; color: #fffefa; background: linear-gradient(160deg, var(--cd-navy-1), var(--cd-navy-2)); box-shadow: 0 12px 28px rgba(7,27,58,.28); font-size: 12.5px; cursor: pointer; transition: border-color .2s ease, transform .2s ease; }
+.cd-pill:hover, .cd-pill:focus-visible { border-color: var(--cd-champagne); transform: translateY(-1px); outline: none; }
+.cd-pill > svg { color: var(--cd-champagne); }
+.cd-pill-label { font-weight: 700; white-space: nowrap; }
+.cd-pill-state { color: var(--cd-champagne); font-weight: 700; }
+.cd-pill-more { padding: 1px 7px; border-radius: 999px; color: var(--cd-ink); background: var(--cd-champagne); font-size: 11px; font-weight: 800; }
+.cd-pill.state-ending { border-color: var(--cd-champagne); box-shadow: 0 12px 28px rgba(7,27,58,.28), 0 0 0 3px rgba(216,191,134,.2); }
+
+@keyframes cd-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes cd-tick { from { opacity: .15; transform: translateY(-45%); } to { opacity: 1; transform: none; } }
 
 /* Pop-up notifications slide below the timers instead of covering them. */
-html[data-sltc-timers="open"] .push-toasts { top: 250px; }
-html[data-sltc-timers="mini"] .push-toasts { top: 130px; }
+html[data-sltc-timers="open"] .push-toasts { top: 290px; }
+html[data-sltc-timers="collapsed"] .push-toasts, html[data-sltc-timers="mini"] .push-toasts { top: 132px; }
 html[data-sltc-bell-open][data-sltc-timers] .push-toasts { top: auto; }
+html[data-sltc-bell-open] .cd-dock, html[data-sltc-bell-open] .cd-pill { visibility: hidden; }
+
 /* Keep the alerts prompt's buttons clear of the timers on wide screens. */
 @media (min-width: 761px) {
-  html[data-sltc-timers="open"] .push-prompt { margin-right: 316px; }
+  html[data-sltc-timers="open"] .push-prompt, html[data-sltc-timers="collapsed"] .push-prompt { margin-right: 336px; }
   html[data-sltc-timers="mini"] .push-prompt { margin-right: 250px; }
 }
-html[data-sltc-bell-open] .countdown-dock, html[data-sltc-bell-open] .countdown-pill { visibility: hidden; }
 
-@media (max-width: 760px) {
-  .countdown-dock { top: auto; right: 10px; bottom: 12px; left: 10px; width: auto; }
-  .countdown-pill { top: auto; right: 12px; bottom: 14px; }
+/* Tablet: a little narrower and tighter. */
+/* Desktop: while the card is open the page keeps a right-hand gutter, so cards, tabs and filters
+   reflow beside it instead of sliding underneath. Wide screens already have that room in the margin. */
+@media (min-width: 1101px) {
+  html[data-sltc-timers="open"] .portal-content { padding-right: max(clamp(22px, 4vw, 58px), calc(362px - max(0px, (100% - 1450px) / 2))); }
+}
+
+/* Tablets: too narrow for a gutter, so the compact card sits bottom-right and the page gets room below. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .cd-dock { top: auto; bottom: 16px; width: 290px; right: 16px; }
+  .cd-pill { top: auto; bottom: 16px; }
+  .cd-tile-num { font-size: 20px; }
+  .cd-tiles { gap: 6px; }
+  .cd-more.is-open > .cd-more-inner { max-height: 42vh; overflow-y: auto; }
+  html[data-sltc-timers="open"] .portal-content { padding-bottom: 260px; }
+  html[data-sltc-timers="collapsed"] .portal-content, html[data-sltc-timers="mini"] .portal-content { padding-bottom: 80px; }
   html[data-sltc-timers] .push-toasts { top: 76px; }
-  html[data-sltc-timers] .action-toasts { bottom: 150px; }
+  html[data-sltc-timers="open"] .action-toasts { bottom: 262px; }
+  html[data-sltc-timers="collapsed"] .action-toasts, html[data-sltc-timers="mini"] .action-toasts { bottom: 76px; }
+}
+
+/* Phones: docked at the bottom; tiles share the width; page content gets room to scroll past. */
+@media (max-width: 760px) {
+  .cd-dock { top: auto; right: 10px; bottom: 10px; left: 10px; width: auto; border-radius: 16px; }
+  .cd-pill { top: auto; right: 12px; bottom: 12px; }
+  .cd-tiles { gap: 6px; }
+  .cd-tile-num { font-size: 20px; }
+  .cd-tile small { font-size: 8px; letter-spacing: .08em; }
+  .cd-more.is-open > .cd-more-inner { max-height: 38vh; overflow-y: auto; }
+  html[data-sltc-timers] .push-toasts { top: 76px; }
+  html[data-sltc-timers="open"] .action-toasts { bottom: 250px; }
+  html[data-sltc-timers="collapsed"] .action-toasts, html[data-sltc-timers="mini"] .action-toasts { bottom: 70px; }
+  html[data-sltc-timers="open"] .portal-content { padding-bottom: 250px; }
+  html[data-sltc-timers="collapsed"] .portal-content, html[data-sltc-timers="mini"] .portal-content { padding-bottom: 76px; }
+}
+@media (max-width: 360px) {
+  .cd-tile-num { font-size: 17px; }
+  .cd-tile small { font-size: 7px; letter-spacing: .04em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .countdown-dock, .countdown-pill, .hackathon-phase-band.phase-live svg { animation: none !important; }
+  .cd-dock, .cd-tile-num > span, .hackathon-phase-band.phase-live svg { animation: none !important; }
+  .cd-fold, .cd-more, .cd-chevron, .cd-row, .cd-pill, .cd-progress > span { transition: none !important; }
 }

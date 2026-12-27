@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { CalendarDays, Clock, MapPin, MonitorPlay, Pencil, Plus, Trash2 } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
 import { DAYS, EmptyPanel, courseDates, jsonBody, parseDay, timeLabel, useCourseAction, useCourseData } from './courseUtils.jsx'
+import StatusBadge from '../StatusBadge.jsx'
 
 const emptySlot = { day_of_week: 0, starts_at: '', ends_at: '', title: '', mode: 'offline', location: '' }
 
@@ -119,7 +120,7 @@ export default function CourseSchedule({ course, isLead, notify, onCourseChanged
               <strong>{new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'short' }).format(next.startAt)} · {timeLabel(next.slot.starts_at)} – {timeLabel(next.slot.ends_at)}</strong>
               <small>{next.slot.title || 'Class'} · <SlotLocation slot={next.slot} /></small>
             </div>
-            {next.live && <span className="portal-status-badge status-ongoing">Live</span>}
+            {next.live && <StatusBadge status="live" />}
           </section>
         ) : null
       )}

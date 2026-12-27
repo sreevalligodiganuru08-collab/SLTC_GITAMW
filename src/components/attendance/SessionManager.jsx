@@ -7,6 +7,7 @@ import SessionForm from './SessionForm.jsx'
 import SessionProjector from './SessionProjector.jsx'
 import VerifyPanel from './VerifyPanel.jsx'
 import { day, timeOnly } from './format.js'
+import StatusBadge from '../StatusBadge.jsx'
 
 // The lead's attendance sessions for one bootcamp. `focus` limits the buttons shown:
 // 'attendance' (session QR and verification) or 'quizzes' (session quizzes).
@@ -55,8 +56,8 @@ export default function SessionManager({ bootcampId, focus = 'attendance', onCha
             </span>
           </div>
           <div className="ep-actions">
-            <span className={`ep-badge ${session.status}`}>{session.status === 'open' ? (session.accepting_joins ? 'Accepting joins' : 'Open') : 'Closed'}</span>
-            {session.quiz.required && <span className={`ep-badge ${session.quiz.status}`}>Quiz {session.quiz.status}</span>}
+            <StatusBadge className="ep-badge" status={session.status} label={session.status === 'open' ? (session.accepting_joins ? 'Accepting joins' : 'Open') : 'Closed'} />
+            {session.quiz.required && <StatusBadge className="ep-badge" status={session.quiz.status} label={`Quiz ${session.quiz.status}`} />}
             {focus === 'attendance' && <button type="button" className="portal-secondary-button" onClick={() => setOpen({ kind: 'projector', id: session.id })}><MonitorPlay size={15} /> Show QR</button>}
             {focus === 'attendance' && <button type="button" className="portal-secondary-button" onClick={() => setOpen({ kind: 'verify', id: session.id })}><ClipboardCheck size={15} /> Verify &amp; records</button>}
             <button type="button" className={focus === 'quizzes' ? 'portal-primary-button' : 'portal-secondary-button'} onClick={() => setOpen({ kind: 'quiz', id: session.id })}><ListChecks size={15} /> Quiz</button>

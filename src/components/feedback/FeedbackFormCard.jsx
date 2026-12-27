@@ -3,6 +3,7 @@ import { CheckCircle2, ClipboardList, Star, X } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
 import { draftFromAnswers, formatAnswer, missingRequired, questionOptions, submissionPayload } from '../../lib/feedbackForm.js'
 import '../../eventPortal.css'
+import StatusBadge from '../StatusBadge.jsx'
 
 function dateTime(value) {
   if (!value) return ''
@@ -115,7 +116,7 @@ export default function FeedbackFormCard({ basePath, eventTitle }) {
           <p className="ep-small">{hint}</p>
         </div>
         <div className="ep-actions">
-          <span className={`ep-badge ${tone}`}>{status}</span>
+          <StatusBadge className="ep-badge" status={tone} label={status} />
           {(canEdit || state?.submitted) && (
             <button type="button" className={canEdit && !state?.submitted ? 'portal-primary-button' : 'portal-secondary-button'} onClick={openForm}>
               <ClipboardList size={15} /> {state?.submitted ? (canEdit ? 'View or edit response' : 'View my response') : 'View Form'}

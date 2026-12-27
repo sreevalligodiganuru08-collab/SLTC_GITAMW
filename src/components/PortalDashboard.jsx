@@ -36,6 +36,7 @@ import BootcampWorkspace from './BootcampWorkspace.jsx'
 import { PushPrompt, PushToasts } from './notifications/PushCenter.jsx'
 import { NotificationBell } from './notifications/NotificationBell.jsx'
 import HackathonCountdowns from './HackathonCountdowns.jsx'
+import StatusBadge from './StatusBadge.jsx'
 
 const studentNavigation = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -745,7 +746,7 @@ export default function PortalDashboard() {
                   {hackathon.banner_download
                     ? <img src={hackathon.banner_download} alt={`${hackathon.title} poster`} loading="lazy" />
                     : <div className="portal-hackathon-poster-placeholder"><span>SLTC HACKATHON</span><strong>{hackathon.theme || hackathon.title}</strong></div>}
-                  <span className={`portal-status-badge status-${eventState.toLowerCase()}`}>{eventState}</span>
+                  <StatusBadge status={eventState} />
                 </div>
                 <p className="portal-hackathon-description">{hackathon.short_description || hackathon.description}</p>
                 <div className="portal-hackathon-event-date"><CalendarDays size={17} /><span><small>EVENT DATES</small><strong>{formatDate(hackathon.starts_at)} — {formatDate(hackathon.ends_at)}</strong></span></div>
@@ -1018,7 +1019,7 @@ export default function PortalDashboard() {
             const teamLead = entry.registration.team?.leader?.full_name || entry.registration.user.full_name
             const evaluated = entry.evaluation_score !== null && entry.evaluation_score !== undefined
             return <button type="button" className="lead-round-team-card" key={entry.id} onClick={() => { setSelectedHackathonSubmission(entry); setSelectedSubmissionTab('submission') }}>
-              <span className="lead-round-team-card-top"><strong>{teamName}</strong><span className={`portal-status-badge ${evaluated ? 'status-reviewed' : 'status-pending'}`}>{evaluated ? 'Scored' : 'Needs evaluation'}</span></span>
+              <span className="lead-round-team-card-top"><strong>{teamName}</strong><StatusBadge status={evaluated ? 'scored' : 'needs_evaluation'} /></span>
               <span className="lead-round-team-lead">Team lead · {teamLead}</span>
               <span className="lead-round-team-time">Submitted {formatDate(entry.submitted_at)}</span>
               <span className="lead-round-entry-open">View submission &amp; evaluate <ArrowUpRight size={15} /></span>
@@ -1102,7 +1103,7 @@ export default function PortalDashboard() {
 
   const renderActivity = () => {
     const rows = [
-      ...currentActivity.courses.map((entry) => ({ id: `c-${entry.id}`, title: entry.course.title, type: 'Course', detail: entry.status })),
+      ...currentActivity.courses.map((entry) => ({ id: `c-${entry.id}`, title: entry.course.title, type: 'Course', detail: entry.status === 'completed' ? 'Completed' : 'In progress', tone: entry.status === 'completed' ? 'completed' : 'registration' })),
       ...currentActivity.bootcamps.map((entry) => ({ id: `b-${entry.id}`, title: entry.bootcamp.title, type: 'Bootcamp', detail: 'Registered' })),
       ...currentActivity.hackathons.map((entry) => ({
         id: `h-${entry.id}`,
@@ -1121,7 +1122,7 @@ export default function PortalDashboard() {
           <article className="portal-activity-row" key={entry.id}>
             <span className="portal-feed-icon"><Check size={16} /></span>
             <div><strong>{entry.title}</strong><small>{entry.type}</small></div>
-            <span className="portal-status-badge">{entry.detail}</span>
+            <StatusBadge tone={entry.tone || (entry.detail === 'Registered' ? 'registration' : 'completed')} label={entry.detail} />
           </article>
         ))}
       </div>
@@ -1485,7 +1486,7 @@ function HackathonRoundSubmission({ round, submission, showResults, isOpen, busy
     }}>
       <div className="portal-submission-round-heading">
         <strong>{round.name}</strong>
-        {showResults && submission?.evaluation_status && <span className={`portal-status-badge status-${submission.evaluation_status}`}>{submission.evaluation_status.replace('_', ' ')}</span>}
+        {showResults && submission?.evaluation_status && <StatusBadge status={submission.evaluation_status} />}
       </div>
       {round.submission_deadline && <span className="portal-inline-meta">Due {formatDate(round.submission_deadline)}</span>}
       <label>Submission URL<input required type="url" value={submissionUrl} onChange={(event) => setSubmissionUrl(event.target.value)} placeholder="https://…" disabled={!isOpen} /></label>

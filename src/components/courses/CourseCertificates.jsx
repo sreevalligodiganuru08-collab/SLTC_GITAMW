@@ -3,9 +3,9 @@ import { Award, CircleCheck, Circle, Download, Trash2 } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
 import { COURSE_SIGNATORY_ROLES, defaultSignatories, signatoriesPayload, signatoryProblem } from '../../lib/certificateSignatories.js'
 import SignatoryPicker from '../certificates/SignatoryPicker.jsx'
+import StatusBadge from '../StatusBadge.jsx'
 import { EmptyPanel, ProgressBar, cohortLabel, dayLabel, jsonBody, percentLabel, useCourseAction, useCourseData } from './courseUtils.jsx'
 
-const CERT_TONES = { draft: 'tone-gold', published: 'tone-green', revoked: 'tone-red' }
 const CERT_LABELS = { draft: 'Draft', published: 'Issued', revoked: 'Revoked' }
 
 function todayInput() {
@@ -156,7 +156,7 @@ function LeadCertificates({ course, notify }) {
                         <td className="course-table-progress"><ProgressBar value={row.completion_percent} label={`${row.student.full_name} completion`} /><small>{row.completion_percent}%</small></td>
                         <td>{percentLabel(row.performance_percent)}</td>
                         <td>{row.feedback_submitted ? <CircleCheck size={16} className="course-icon-ok" aria-label="Submitted" /> : <span className="course-muted">—</span>}</td>
-                        <td>{certificate ? <span className={`course-tag ${CERT_TONES[certificate.status]}`}>{CERT_LABELS[certificate.status]}</span> : <span className="course-muted">—</span>}</td>
+                        <td>{certificate ? <StatusBadge className="course-tag" status={certificate.status === 'published' ? 'issued' : certificate.status} label={CERT_LABELS[certificate.status]} /> : <span className="course-muted">—</span>}</td>
                       </tr>
                     )
                   })}
@@ -191,7 +191,7 @@ function LeadCertificates({ course, notify }) {
                     <td><strong>{certificate.recipient_name}</strong><small>{[certificate.registration_number, certificate.department].filter(Boolean).join(' · ')}</small></td>
                     <td><code>{certificate.certificate_id}</code></td>
                     <td>{dayLabel(certificate.issue_date)}</td>
-                    <td><span className={`course-tag ${CERT_TONES[certificate.status]}`}>{CERT_LABELS[certificate.status]}</span>{certificate.revoked_reason && <small>{certificate.revoked_reason}</small>}</td>
+                    <td><StatusBadge className="course-tag" status={certificate.status === 'published' ? 'issued' : certificate.status} label={CERT_LABELS[certificate.status]} />{certificate.revoked_reason && <small>{certificate.revoked_reason}</small>}</td>
                     <td>
                       <div className="course-row-actions">
                         <a className="portal-small-button" href={certificate.download_url} aria-label={`Download ${certificate.recipient_name}'s certificate`}><Download size={14} /></a>

@@ -7,6 +7,7 @@ import {
   questionOptions, savePayload,
 } from '../../lib/feedbackForm.js'
 import '../../eventPortal.css'
+import StatusBadge from '../StatusBadge.jsx'
 
 function dateTime(value) {
   if (!value) return '—'
@@ -141,7 +142,7 @@ export default function FeedbackManager({ basePath, eventTitle, participantsLabe
                 <h3>{form.title}</h3>
                 <p className="ep-small">{(form.questions || []).length} question{form.questions?.length === 1 ? '' : 's'} · {form.allow_resubmission ? 'Students may edit and resubmit' : 'One response per student'}{form.published_at ? ` · Published ${dateTime(form.published_at)}` : ''}</p>
               </div>
-              <span className={`ep-badge ${form.status}`}>{form.status}</span>
+              <StatusBadge className="ep-badge" status={form.status === 'published' ? 'open' : form.status} label={form.status === 'published' ? 'Published' : undefined} />
             </div>
             <div className="ep-actions">
               <button type="button" className="portal-secondary-button" disabled={busy} onClick={() => setBuilder({ ...form, questions: (form.questions || []).map((question) => ({ ...question, options: questionOptions(question) })) })}>
@@ -209,7 +210,7 @@ export default function FeedbackManager({ basePath, eventTitle, participantsLabe
                     <tr key={row.student_id}>
                       <td><strong>{row.student_name}</strong><small>{row.roll_number}</small></td>
                       <td>{row.team_name || '—'}</td>
-                      <td><span className={`ep-badge ${row.status}`}>{row.status}</span></td>
+                      <td><StatusBadge className="ep-badge" status={row.status} /></td>
                       <td>{row.submitted_at ? dateTime(row.submitted_at) : '—'}{row.updated_at && <small>Edited {dateTime(row.updated_at)}</small>}</td>
                       <td><button type="button" className="portal-small-button" disabled={!row.response_id} onClick={() => openResponse(row)}><Eye size={13} /> View response</button></td>
                     </tr>

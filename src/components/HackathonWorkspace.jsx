@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, BarChart3, Bell, Blocks, Brain, Cloud, Code2, Cpu, Database, Download, FileText, Flag, Globe, Radio, Timer, Hourglass, Lightbulb, Plus, Search, Shield, ShieldCheck, Smartphone, UsersRound } from 'lucide-react'
 import { portalApi } from '../lib/portalApi.js'
 import { hackathonPhase } from '../lib/hackathonTimers.js'
+import StatusBadge from './StatusBadge.jsx'
 import EventCertificateWorkspace from './EventCertificateWorkspace.jsx'
 import FeedbackFormCard from './feedback/FeedbackFormCard.jsx'
 import FeedbackManager from './feedback/FeedbackManager.jsx'
@@ -27,8 +28,19 @@ const PHASE_ICONS = { completed: Flag, live: Radio, registration: Timer, upcomin
 const PHASE_TITLES = { completed: 'Hackathon completed', live: 'Hackathon live now', registration: 'Registration open', upcoming: 'Coming up', draft: 'Draft · not published' }
 
 function PhaseBand({ phase, inline = false }) {
+  // Inline: the status badge plus its detail. On a poster: a neutral navy strip with the
+  // detail, so status colour stays on the badge rather than painting the card.
+  if (inline) return <span className="hackathon-phase-inline"><PhaseTag phase={phase} />{phase.detail && <small>{phase.detail}</small>}</span>
   const Icon = PHASE_ICONS[phase.key] || Hourglass
-  return <div className={`hackathon-phase-band phase-${phase.key}${inline ? ' is-inline' : phase.key === 'completed' ? ' hackathon-completed-band' : ''}`}><Icon size={16} /><strong>{PHASE_TITLES[phase.key]}</strong>{phase.detail && <span>{phase.detail}</span>}</div>
+  return <div className={`hackathon-phase-band phase-${phase.key}${phase.key === 'completed' ? ' hackathon-completed-band' : ''}`}><Icon size={15} /><strong>{PHASE_TITLES[phase.key]}</strong>{phase.detail && <span>{phase.detail}</span>}</div>
+}
+
+// The tag on a hackathon poster names the same phase as its band, in the same colour.
+const PHASE_TAGS = { completed: ['Completed', 'completed'], live: ['Live', 'live'], registration: ['Registration open', 'registration'], upcoming: ['Upcoming', 'upcoming'], draft: ['Unpublished', 'draft'] }
+
+function PhaseTag({ phase }) {
+  const [label, tone] = PHASE_TAGS[phase.key] || PHASE_TAGS.upcoming
+  return <StatusBadge tone={tone} label={label} />
 }
 
 function dateLabel(value) {
@@ -424,7 +436,7 @@ export default function HackathonWorkspace({
                   <article className={`hackathon-listing-card hackathon-lead-listing-card phase-${phase.key}${phase.key === 'completed' ? ' is-completed' : ''}`} key={item.id}>
                     <div className="hackathon-listing-banner-wrap">
                       {item.banner_download ? <img className="hackathon-listing-banner" src={item.banner_download} alt={`${item.title} banner`} /> : <div className="hackathon-listing-banner hackathon-listing-banner-placeholder">{item.theme || 'SLTC HACKATHON'}</div>}
-                      <span className={`portal-status-badge status-${status.toLowerCase()}${status === 'Ongoing' ? ' status-live' : ''}`}>{phase.key === 'completed' && <Flag size={13} />}{status}</span>
+                      <PhaseTag phase={phase} />
                       <PhaseBand phase={phase} />
                     </div>
                     <div className="hackathon-listing-copy">
@@ -455,7 +467,7 @@ export default function HackathonWorkspace({
           <button type="button" className="portal-secondary-button hackathon-back-button" onClick={() => setDetailId(null)}>← Back to Hackathons</button>
           <div className="hackathon-details-hero">
             {detailHackathon.banner_download && <div className="hackathon-details-banner"><img src={detailHackathon.banner_download} alt={`${detailHackathon.title} banner`} /></div>}
-            <div className="hackathon-details-hero-copy"><span className="portal-kicker">{detailHackathon.theme || 'SLTC HACKATHON'}</span><h1>{detailHackathon.title}</h1><p>{detailHackathon.short_description || detailHackathon.description}</p><span className={`portal-status-badge status-${status.toLowerCase()}`}>{status}</span></div>
+            <div className="hackathon-details-hero-copy"><span className="portal-kicker">{detailHackathon.theme || 'SLTC HACKATHON'}</span><h1>{detailHackathon.title}</h1><p>{detailHackathon.short_description || detailHackathon.description}</p><StatusBadge status={status} /></div>
           </div>
           <div className="hackathon-details-grid">
             <section className="hackathon-detail-section overview"><span className="portal-kicker">HACKATHON OVERVIEW</span><h2>About the event</h2><p>{detailHackathon.description}</p><div className="hackathon-meta-row"><span><strong>Venue / format</strong>{detailHackathon.venue_or_mode || 'To be announced'}</span><span><strong>Status</strong>{status}</span></div></section>
@@ -496,7 +508,7 @@ export default function HackathonWorkspace({
               <article className={`hackathon-listing-card phase-${phase.key}${completed ? ' is-completed' : ''}`} key={item.id}>
                 <div className="hackathon-listing-banner-wrap">
                   {item.banner_download ? <img className="hackathon-listing-banner" src={item.banner_download} alt={`${item.title} banner`} /> : <div className="hackathon-listing-banner hackathon-listing-banner-placeholder">{item.theme || 'SLTC HACKATHON'}</div>}
-                  <span className={`portal-status-badge status-${status.toLowerCase()}${status === 'Ongoing' ? ' status-live' : ''}`}>{completed && <Flag size={13} />}{status}</span>
+                  <PhaseTag phase={phase} />
                   <PhaseBand phase={phase} />
                 </div>
                 <div className="hackathon-listing-copy">
@@ -561,9 +573,9 @@ export default function HackathonWorkspace({
           return (
           <article className={`hackathon-team-card${participationLocked ? ' is-locked' : ''}${!isLead && selectedCompleted ? ' is-completed' : ''}`} key={team.id} onClick={() => isLead && setTeamDetail(team)}>
             <div className="hackathon-team-card-heading"><div><span className="portal-kicker">HACKATHON TEAM</span><h4>{team.name}</h4></div>{!isLead && selectedCompleted
-              ? <span className="portal-status-badge status-completed"><Flag size={13} /> Completed</span>
-              : participationLocked ? <span className="portal-status-badge status-submitted">Participating</span>
-              : team.payment?.status && <span className={`portal-status-badge status-${team.payment.status}`}>{team.payment.status.replaceAll('_', ' ')}</span>}</div>
+              ? <StatusBadge status="completed" />
+              : participationLocked ? <StatusBadge status="participating" />
+              : team.payment?.status && <StatusBadge status={team.payment.status} />}</div>
             <div className="hackathon-team-id"><span>Team ID</span><code>{teamIdentifier(team.id)}</code></div>
             <p className="hackathon-team-created">Registered · {dateLabel(team.created_at)}</p>
             {(team.selected_domain || team.selected_domains?.length > 0) && <p className="hackathon-selected-domains"><strong>Domain</strong>{team.selected_domain?.name || team.selected_domains.map((domain) => domain.name).join(', ')}</p>}
@@ -577,13 +589,13 @@ export default function HackathonWorkspace({
                 const max = (round.evaluation_criteria || []).reduce((sum, criterion) => sum + Number(criterion.max_score || 0), 0)
                 return <li key={round.name || index}>
                   <span><b>Round {index + 1}</b>{round.name}</span>
-                  {submission?.score != null ? <strong>{submission.score}{max ? <small> / {max}</small> : null}</strong> : <span className={`portal-status-badge ${submission ? `status-${submission.status}` : 'status-not-submitted'}`}>{submission ? (submission.status || 'submitted').replaceAll('_', ' ') : 'not submitted'}</span>}
+                  {submission?.score != null ? <strong>{submission.score}{max ? <small> / {max}</small> : null}</strong> : <StatusBadge status={submission ? (submission.status || 'submitted') : 'not_submitted'} />}
                 </li>
               })}</ul>
               {selected.results_published && <button type="button" className="portal-secondary-button" onClick={() => setTab('leaderboard')}><BarChart3 size={15} /> View leaderboard</button>}
             </section>}
             {showPayment && <section className="hackathon-payment-panel">
-              <div className="hackathon-payment-panel-heading"><div><span className="portal-kicker">TEAM REGISTRATION PAYMENT</span><strong>{team.payment?.status === 'successful' ? 'Payment successful' : team.payment?.status === 'processing' && !team.payment?.order_ready ? 'Payment order needs recovery' : team.payment?.status === 'processing' ? 'Payment processing' : team.payment?.status === 'failed' ? 'Payment failed · safe retry available' : 'Awaiting payment'}</strong></div><span className={`portal-status-badge ${team.payment?.status === 'processing' && !team.payment?.order_ready ? 'status-recovery-needed' : `status-${team.payment?.status || 'pending'}`}`}>{team.payment?.status === 'processing' && !team.payment?.order_ready ? 'Order recovery needed' : (team.payment?.status || 'pending').replaceAll('_', ' ')}</span></div>
+              <div className="hackathon-payment-panel-heading"><div><span className="portal-kicker">TEAM REGISTRATION PAYMENT</span><strong>{team.payment?.status === 'successful' ? 'Payment successful' : team.payment?.status === 'processing' && !team.payment?.order_ready ? 'Payment order needs recovery' : team.payment?.status === 'processing' ? 'Payment processing' : team.payment?.status === 'failed' ? 'Payment failed · safe retry available' : 'Awaiting payment'}</strong></div><StatusBadge status={team.payment?.status === 'processing' && !team.payment?.order_ready ? 'recovery_needed' : (team.payment?.status || 'pending')} /></div>
               <p>{team.member_count} participant{team.member_count === 1 ? '' : 's'} × ₹{team.payment?.fee_per_person ?? selected.registration_fee_per_person} per person</p>
               {team.payment?.amount_paise != null && <p><strong>Total: ₹{(team.payment.amount_paise / 100).toFixed(2)}</strong></p>}
               {team.payment?.reference && <small>Verified payment reference: {team.payment.reference}</small>}
@@ -597,7 +609,7 @@ export default function HackathonWorkspace({
                 {team.payment?.status !== 'awaiting_payment' && <button type="button" className="portal-secondary-button" disabled={busy} onClick={() => refreshPayment(team)}>Check payment status</button>}
               </div>}
             </section>}
-            {isLead && selected?.rounds?.length > 0 && <div className="hackathon-team-submissions"><strong>Round status</strong><div className="hackathon-team-round-statuses">{selected.rounds.map((round) => { const submission = team.submissions?.find((item) => item.round_name === round.name); const state = submission?.status || 'not_submitted'; return <div className="hackathon-team-round-status" key={round.name}><span>{round.name}</span><span className={`portal-status-badge ${submission?.status ? `status-${submission.status}` : ''}`}>{state.replaceAll('_', ' ')}</span></div> })}</div></div>}
+            {isLead && selected?.rounds?.length > 0 && <div className="hackathon-team-submissions"><strong>Round status</strong><div className="hackathon-team-round-statuses">{selected.rounds.map((round) => { const submission = team.submissions?.find((item) => item.round_name === round.name); const state = submission?.status || 'not_submitted'; return <div className="hackathon-team-round-status" key={round.name}><span>{round.name}</span><StatusBadge status={state} /></div> })}</div></div>}
             {!isLead && !selectedCompleted && selected?.allow_teams && team.leader.id === user?.id && <button className="portal-secondary-button" disabled={busy} onClick={() => act(async () => { const result = await portalApi(`/api/teams/${team.id}/invite/`, { method: 'POST', body: JSON.stringify({}) }); setInviteCode(result.invite_code) }, 'New invite created. Share it before it expires.')}>Create invite code</button>}
             {!isLead && !selectedCompleted && team.leader.id === user?.id && team.memberships.length > 1 && <label className="hackathon-transfer-lead">Transfer leadership<select defaultValue="" onChange={(event) => { if (event.target.value) act(() => portalApi(`/api/teams/${team.id}/leadership/`, { method: 'POST', body: JSON.stringify({ user_id: Number(event.target.value) }) }), 'Team leadership transferred.') }}><option value="" disabled>Select a teammate</option>{team.memberships.filter((member) => member.user.id !== user?.id).map((member) => <option key={member.user.id} value={member.user.id}>{member.user.full_name}</option>)}</select></label>}
             {!isLead && !participationLocked && team.memberships.some((membership) => membership.user.id === user?.id) && <button className="portal-secondary-button" disabled={busy} onClick={() => act(() => portalApi(`/api/teams/${team.id}/leave/`, { method: 'POST', body: JSON.stringify({}) }), 'You left the team.')}>Leave team</button>}
@@ -784,7 +796,7 @@ export default function HackathonWorkspace({
                 const evaluated = submission.evaluation_score != null || submission.evaluation_status === 'reviewed' || submission.evaluation_status === 'accepted'
                 return (
                   <button type="button" className="lead-round-team-card" key={submission.id} onClick={() => { setSelectedLeadSubmission(submission); setSubmissionReviewTab('submission') }}>
-                    <span className="lead-round-team-card-top"><strong>{teamName}</strong><span className={`portal-status-badge ${evaluated ? 'status-reviewed' : 'status-pending'}`}>{evaluated ? 'Evaluated' : 'Needs evaluation'}</span></span>
+                    <span className="lead-round-team-card-top"><strong>{teamName}</strong><StatusBadge status={evaluated ? 'evaluated' : 'needs_evaluation'} /></span>
                     <span className="lead-round-team-id">{teamId ? teamIdentifier(teamId) : 'Individual participant'}</span>
                     <span className="lead-round-team-lead">Team lead · {teamLead || 'Not available'}</span>
                     <span className="lead-round-team-time">Submitted {dateLabel(submission.submitted_at)}</span>
@@ -867,7 +879,7 @@ export default function HackathonWorkspace({
         const canSelect = !isLead && currentTeam && currentTeam.leader.id === user?.id && !revealIsFuture
         return <article className={`hackathon-problem-card${selectedByTeam ? ' selected' : ''}`} key={problem.id}>
           <div><span className="portal-kicker">{problem.domain?.name || problem.category || 'Problem statement'}</span><h4>{problem.title}</h4></div>
-          <span className={`portal-status-badge ${problem.is_published ? 'status-accepted' : 'status-pending'}`}>{isLead ? (problem.is_published ? 'Published' : 'Draft') : problem.difficulty}</span>
+          {isLead ? <StatusBadge status={problem.is_published ? 'published' : 'draft'} /> : <span className="portal-status-badge">{problem.difficulty}</span>}
           <p>{problem.description}</p>
           {problem.constraints && <p><strong>Constraints:</strong> {problem.constraints}</p>}{problem.deliverables && <p><strong>Deliverables:</strong> {problem.deliverables}</p>}{problem.submission_requirements && <p><strong>Submission requirements:</strong> {problem.submission_requirements}</p>}
           {problem.reference_download && <a className="portal-secondary-button" href={problem.reference_download.download_url}>{problem.reference_download.name}</a>}
@@ -924,8 +936,7 @@ export default function HackathonWorkspace({
       <div className="hackathon-payment-filters"><select className="hackathon-filter" value={paymentHackathonFilter} onChange={(event) => { setPaymentHackathonFilter(event.target.value); setPaymentTeamFilter('') }} aria-label="Filter payments by hackathon"><option value="">All hackathons</option>{hackathons.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select><select className="hackathon-filter" value={paymentTeamFilter} onChange={(event) => setPaymentTeamFilter(event.target.value)} aria-label="Filter payments by team"><option value="">All teams</option>{leadPayments.teams?.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select><select className="hackathon-filter" value={paymentStatusFilter} onChange={(event) => setPaymentStatusFilter(event.target.value)} aria-label="Filter payments by status"><option value="">All payment statuses</option>{['awaiting_payment', 'pending', 'processing', 'successful', 'failed', 'cancelled', 'refunded'].map((value) => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}</select></div>
       {leadPayments.results.length ? <div className="hackathon-lead-payment-list">{leadPayments.results.map((payment) => {
         const orderRecoveryNeeded = payment.status === 'processing' && !payment.razorpay_order_id
-        const displayedStatus = orderRecoveryNeeded ? 'Order recovery needed' : payment.status
-        return <article className="hackathon-lead-payment-card" key={payment.id}><div className="hackathon-payment-panel-heading"><div><span className="portal-kicker">{payment.hackathon_name}</span><strong>{payment.team_name}</strong></div><span className={`portal-status-badge ${orderRecoveryNeeded ? 'status-recovery-needed' : `status-${payment.status}`}`}>{displayedStatus}</span></div>{orderRecoveryNeeded && <p className="hackathon-payment-recovery-note">No Razorpay order ID was saved. Ask the team leader to select Continue payment to safely recover or recreate the order.</p>}<div className="hackathon-lead-payment-details"><span>Team lead <strong>{payment.team_leader}</strong></span><span>Participants <strong>{payment.participant_count}</strong></span><span>Fee per person <strong>₹{payment.fee_per_person}</strong></span><span>Team amount <strong>₹{(payment.amount_paise / 100).toFixed(2)}</strong></span><span>Reference <strong>{payment.verified_reference || 'Not verified'}</strong></span><span>Created <strong>{dateLabel(payment.created_at)}</strong></span></div>{payment.refunds?.map((refund) => <p key={refund.id} className="hackathon-refund-status">Refund · ₹{(refund.amount_paise / 100).toFixed(2)} · {refund.status}</p>)}{payment.status === 'successful' && <button type="button" className="portal-secondary-button" disabled={busy} onClick={() => refundPayment(payment)}>Issue full refund</button>}</article>
+        return <article className="hackathon-lead-payment-card" key={payment.id}><div className="hackathon-payment-panel-heading"><div><span className="portal-kicker">{payment.hackathon_name}</span><strong>{payment.team_name}</strong></div><StatusBadge status={orderRecoveryNeeded ? 'recovery_needed' : payment.status} /></div>{orderRecoveryNeeded && <p className="hackathon-payment-recovery-note">No Razorpay order ID was saved. Ask the team leader to select Continue payment to safely recover or recreate the order.</p>}<div className="hackathon-lead-payment-details"><span>Team lead <strong>{payment.team_leader}</strong></span><span>Participants <strong>{payment.participant_count}</strong></span><span>Fee per person <strong>₹{payment.fee_per_person}</strong></span><span>Team amount <strong>₹{(payment.amount_paise / 100).toFixed(2)}</strong></span><span>Reference <strong>{payment.verified_reference || 'Not verified'}</strong></span><span>Created <strong>{dateLabel(payment.created_at)}</strong></span></div>{payment.refunds?.map((refund) => <p key={refund.id} className="hackathon-refund-status">Refund · ₹{(refund.amount_paise / 100).toFixed(2)} · {refund.status}</p>)}{payment.status === 'successful' && <button type="button" className="portal-secondary-button" disabled={busy} onClick={() => refundPayment(payment)}>Issue full refund</button>}</article>
       })}</div> : <div className="portal-empty"><strong>No payment records</strong><p>Paid team registrations appear here after payment orders are created.</p></div>}
     </div>
   )
@@ -947,7 +958,7 @@ export default function HackathonWorkspace({
                 <div className="hackathon-management-title">
                   <span className="portal-kicker">HACKATHON MANAGEMENT</span>
                   <h2>{selected.title}</h2>
-                  <span className={`portal-status-badge status-${selected.is_published ? eventStatus(selected).toLowerCase() : 'unpublished'}`}>{selected.is_published ? eventStatus(selected) : 'Unpublished'}</span>
+                  <StatusBadge status={selected.is_published ? eventStatus(selected) : 'unpublished'} />
                   <PhaseBand phase={hackathonPhase(selected)} inline />
                   {(selected.short_description || selected.description) && <p>{selected.short_description || selected.description}</p>}
                 </div>
@@ -1043,7 +1054,7 @@ function RoundEntry({ registration, hackathon, round, roundNumber, busy, refresh
       await refresh()
     } catch (error) { fail(error.message) }
   }
-  return <form className="hackathon-round-entry" onSubmit={submit}><div className="hackathon-round-entry-heading"><div className="hackathon-round-title"><span className="hackathon-round-number">Round {roundNumber}</span><strong>{round.name}</strong></div><span className={`portal-status-badge ${submission ? `status-${submission.evaluation_status}` : ''}`}>{submission?.evaluation_status?.replaceAll('_', ' ') || (!started ? 'Locked' : open ? 'Open' : 'Closed')}</span></div>
+  return <form className="hackathon-round-entry" onSubmit={submit}><div className="hackathon-round-entry-heading"><div className="hackathon-round-title"><span className="hackathon-round-number">Round {roundNumber}</span><strong>{round.name}</strong></div>{submission?.evaluation_status ? <StatusBadge status={submission.evaluation_status} /> : <StatusBadge tone={!started ? 'upcoming' : open ? 'registration' : 'closed'} label={!started ? 'Locked' : open ? 'Open' : 'Closed'} />}</div>
     {round.submission_instructions && <p>{round.submission_instructions}</p>}<small>Starts · {dateLabel(round.starts_at)} · Deadline · {dateLabel(deadline)}</small>
     {started && <div className="hackathon-round-countdown" aria-live="polite">{expired && submission?.is_resubmission_enabled ? 'Resubmission window open' : expired ? 'Submission closed' : deadlineAt != null ? `Ends in ${countdownLabel(deadlineAt - now)}` : 'Round is open'}</div>}
     {submission && <div className="hackathon-submission-meta">Submitted {dateLabel(submission.submitted_at)}</div>}

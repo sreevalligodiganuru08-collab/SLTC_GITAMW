@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { portalApi } from '../../lib/portalApi.js'
 import CertificateWorkspace from '../CertificateWorkspace.jsx'
+import StatusBadge from '../StatusBadge.jsx'
 
 // Bootcamp certificates: who is eligible from verified attendance (and why not), the
 // lead's attendance rule, and the certificate studio limited to eligible students.
@@ -61,7 +62,7 @@ export default function BootcampCertificates({ bootcamp, onChanged }) {
             <h3>Verified attendance decides eligibility</h3>
             <p className="ep-small">{data.counted_sessions} session{data.counted_sessions === 1 ? '' : 's'} count toward the certificate · {data.required_sessions} required</p>
           </div>
-          {!bootcamp.certificate_available && <span className="ep-badge closed">Certificates disabled</span>}
+          {!bootcamp.certificate_available && <StatusBadge className="ep-badge" status="disabled" label="Certificates disabled" />}
         </div>
         {(error || notice) && <div className={`ep-alert ${error ? 'error' : 'success'}`} role="status"><span>{error || notice}</span></div>}
         <form className="ep-actions" onSubmit={saveRule}>
@@ -85,7 +86,7 @@ export default function BootcampCertificates({ bootcamp, onChanged }) {
                   <tr key={row.registration_id}>
                     <td><strong>{row.name}</strong><small>{row.college_id || row.username}</small></td>
                     <td>{row.attended_sessions}/{row.required_sessions}</td>
-                    <td>{row.certificate ? <span className={`ep-badge ${row.certificate.status}`}>{row.certificate.status}</span> : <span className="ep-badge">Not issued</span>}</td>
+                    <td>{row.certificate ? <StatusBadge className="ep-badge" status={row.certificate.status === 'published' ? 'issued' : row.certificate.status} label={row.certificate.status === 'published' ? 'Issued' : undefined} /> : <StatusBadge className="ep-badge" status="not_issued" />}</td>
                   </tr>
                 ))}</tbody>
               </table></div>

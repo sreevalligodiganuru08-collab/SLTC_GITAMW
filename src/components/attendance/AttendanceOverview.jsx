@@ -3,6 +3,7 @@ import { Download, History, X } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
 import { downloadFromApi } from '../../lib/download.js'
 import { dateTime } from './format.js'
+import StatusBadge from '../StatusBadge.jsx'
 
 const ACTION_LABELS = {
   session_created: 'Session created', session_updated: 'Session settings changed', session_closed: 'Session closed',
@@ -93,7 +94,7 @@ export default function AttendanceOverview({ bootcampId, refreshKey }) {
               <td><strong>{row.name}</strong><small>{row.college_id || row.username}</small></td>
               <td>{row.department || '—'}</td>
               <td>{row.year_of_study || '—'}</td>
-              {sessions.map((session) => { const status = row.sessions[String(session.id)]; return <td key={session.id}><span className={`ep-badge ${status === 'present' ? 'present' : 'absent'}`}>{status === 'present' ? 'Present' : 'Absent'}</span></td> })}
+              {sessions.map((session) => { const status = row.sessions[String(session.id)]; return <td key={session.id}><StatusBadge className="ep-badge" status={status === 'present' ? 'present' : 'absent'} /></td> })}
               <td>{row.attended_sessions}/{sessions.length}</td>
               <td>{row.quiz_passes}</td>
             </tr>

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, CircleCheck, CircleX, ClipboardList, Clock, Eye, Pencil, Plus, Send, Timer, Trash2, X } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
+import StatusBadge from '../StatusBadge.jsx'
 import {
   EmptyPanel, Linkified, ProgressBar, TEST_TYPES, dateLabel, fromLocalInput, jsonBody, percentLabel, toLocalInput,
   useCourseAction, useCourseData,
 } from './courseUtils.jsx'
 
 const STATE_LABELS = { upcoming: 'Upcoming', open: 'Open now', closed: 'Closed' }
-const STATE_TONES = { upcoming: 'tone-blue', open: 'tone-red', closed: 'tone-muted' }
 let questionKey = 0
 const nextKey = () => { questionKey += 1; return `new-${questionKey}` }
 const blankQuestion = () => ({ key: nextKey(), prompt: '', options: ['', ''], answer: null, marks: 1 })
@@ -237,7 +237,7 @@ function StudentTestCard({ test, busy, onStart, onReview }) {
     <article className="course-test-card">
       <div className="course-test-card-top">
         <span className="course-tag tone-navy">{TEST_TYPES[test.test_type]}</span>
-        <span className={`course-tag ${submitted ? 'tone-green' : attempt ? 'tone-teal' : STATE_TONES[test.state]}`}>{submitted ? 'Submitted' : attempt ? 'In progress' : STATE_LABELS[test.state]}</span>
+        <StatusBadge className="course-tag" status={submitted ? 'submitted' : attempt ? 'in_progress' : test.state} label={submitted ? 'Submitted' : attempt ? 'In progress' : STATE_LABELS[test.state]} />
       </div>
       <h4>{test.title}</h4>
       {test.topic && <p className="course-muted">{test.topic}</p>}
@@ -501,7 +501,7 @@ function TestResults({ testId, onBack }) {
                   <tr key={attempt.student.id}>
                     <td><strong>{attempt.student.full_name}</strong><small>{attempt.student.roll_number || attempt.student.username}</small></td>
                     <td>{attempt.student.branch} · {attempt.student.year_of_study ? `Year ${attempt.student.year_of_study}` : ''}</td>
-                    <td><span className={`course-tag ${attempt.status === 'submitted' ? 'tone-green' : 'tone-teal'}`}>{attempt.status === 'submitted' ? 'Submitted' : 'In progress'}</span></td>
+                    <td><StatusBadge className="course-tag" status={attempt.status === 'submitted' ? 'submitted' : 'in_progress'} /></td>
                     <td>{attempt.submitted_at ? dateLabel(attempt.submitted_at) : '—'}</td>
                     <td>{attempt.status === 'submitted' ? <strong>{attempt.score} / {attempt.max_score}</strong> : '—'}</td>
                   </tr>
@@ -583,7 +583,7 @@ function LeadTests({ course, notify, onCourseChanged }) {
                 <div className="course-list-main">
                   <div className="course-tag-row">
                     <span className="course-tag tone-navy">{TEST_TYPES[test.test_type]}</span>
-                    <span className={`course-tag ${test.is_published ? STATE_TONES[state] : 'tone-muted'}`}>{test.is_published ? STATE_LABELS[state] : 'Draft'}</span>
+                    <StatusBadge className="course-tag" status={test.is_published ? state : 'draft'} label={test.is_published ? STATE_LABELS[state] : 'Draft'} />
                   </div>
                   <h4>{test.title}</h4>
                   <small><Clock size={13} /> {windowLabel(test)} · {test.duration_minutes} min · {test.question_count} questions · {test.total_marks} marks</small>

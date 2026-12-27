@@ -5,6 +5,7 @@ import { downloadFromApi } from '../../lib/download.js'
 import { createScanGate, decodeQrImage, describeScanResult, isPassPayload, validateQrImage } from '../../lib/attendanceQr.js'
 import QrCameraScanner from './QrCameraScanner.jsx'
 import { PASS_LABELS, dateTime } from './format.js'
+import StatusBadge from '../StatusBadge.jsx'
 
 // Verify personal passes for one session (lead camera, lead upload) and the session's
 // records, with the lead-assisted manual path. Every check happens on the server.
@@ -150,9 +151,9 @@ export default function VerifyPanel({ sessionId, onClose, onChanged }) {
               <tr key={row.registration_id}>
                 <td><strong>{row.name}</strong><small>{row.college_id || row.username}</small></td>
                 <td>{row.department || '—'}</td>
-                <td><span className={`ep-badge ${row.pass_status}`}>{PASS_LABELS[row.pass_status] || row.pass_status}</span></td>
-                <td>{row.quiz ? <span className={`ep-badge ${row.quiz.passed ? 'passed' : 'failed'}`}>{row.quiz.percentage}%</span> : '—'}</td>
-                <td>{row.attendance ? <><span className={`ep-badge ${row.attendance.status}`}>{row.attendance.status}</span><small>{row.attendance.method_label} · {dateTime(row.attendance.marked_at)}</small>{row.attendance.reason && <small>Reason: {row.attendance.reason}</small>}</> : <span className="ep-badge">Not marked</span>}</td>
+                <td><StatusBadge className="ep-badge" status={row.pass_status} label={PASS_LABELS[row.pass_status]} /></td>
+                <td>{row.quiz ? <StatusBadge className="ep-badge" status={row.quiz.passed ? 'passed' : 'failed'} label={`${row.quiz.percentage}%`} /> : '—'}</td>
+                <td>{row.attendance ? <><StatusBadge className="ep-badge" status={row.attendance.status} /><small>{row.attendance.method_label} · {dateTime(row.attendance.marked_at)}</small>{row.attendance.reason && <small>Reason: {row.attendance.reason}</small>}</> : <StatusBadge className="ep-badge" status="not_marked" />}</td>
                 <td><button type="button" className="portal-small-button" onClick={() => setManual({ row, status: row.attendance?.status === 'present' ? 'absent' : 'present', reason: '' })}><UserCheck size={13} /> {row.attendance ? 'Correct' : 'Mark manually'}</button></td>
               </tr>
             ))}</tbody>

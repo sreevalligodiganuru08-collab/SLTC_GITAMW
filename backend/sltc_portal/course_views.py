@@ -56,7 +56,7 @@ from .curriculum_import import CurriculumReadError, extract_curriculum
 from .models import Certificate, CertificateAudit, Course, Enrollment, HackathonFeedbackResponse, User
 from .permissions import IsLead
 from .serializers import EnrollmentSerializer, EnrollmentUpdateSerializer
-from .views import CERTIFICATE_COLLEGE_NAME, build_general_certificate_pdf
+from .views import CERTIFICATE_COLLEGE_NAME, build_general_certificate_pdf, reopen_course_completion
 
 MB = 1024 * 1024
 TEST_SUBMIT_GRACE = timedelta(seconds=30)
@@ -1775,6 +1775,7 @@ class CourseCertificateDetailView(APIView):
             certificate.revoked_at = timezone.now()
             certificate.revoked_reason = str(request.data.get("revoked_reason") or "").strip()[:500]
             certificate.save(update_fields=["status", "revoked_at", "revoked_reason", "updated_at"])
+            reopen_course_completion(certificate)
             CertificateAudit.objects.create(
                 certificate=certificate, actor=request.user, action="revoked",
                 details={"reason": certificate.revoked_reason, "source": "course"},
@@ -1788,7 +1789,9 @@ class CourseCertificateDetailView(APIView):
         certificate = get_object_or_404(Certificate, pk=pk, course__isnull=False)
         if certificate.status != Certificate.Status.DRAFT:
             raise ValidationError({"detail": "Only draft certificates can be deleted. Revoke a published certificate instead."})
-        certificate.delete()
+        with transaction.atomic():
+            reopen_course_completion(certificate)
+            certificate.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

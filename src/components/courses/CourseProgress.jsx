@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Award, CircleCheck, Circle, Download, Search, UserCog, Users } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
+import StatusBadge from '../StatusBadge.jsx'
 import {
   EmptyPanel, ProgressBar, TASK_STATES, TEST_TYPES, cohortLabel, dateLabel, jsonBody, percentLabel, yearLabel,
   useCourseAction, useCourseData,
 } from './courseUtils.jsx'
 
 const STATUS_LABELS = { not_started: 'Not started', ongoing: 'In progress', completed: 'Completed' }
-const STATUS_TONES = { not_started: 'tone-muted', ongoing: 'tone-teal', completed: 'tone-emerald' }
 
 function csvCell(value) {
   let text = value === null || value === undefined ? '' : String(value)
@@ -53,7 +53,7 @@ function StudentProgress({ course }) {
           <p>Completion counts finished modules, submitted tests and submitted tasks. Performance is the average of your test and task scores.</p>
           <ProgressBar value={row.completion_percent} label="Course completion" />
         </div>
-        <span className={`course-tag ${STATUS_TONES[row.status]}`}>{STATUS_LABELS[row.status]}</span>
+        <StatusBadge className="course-tag" status={row.status === 'ongoing' ? 'in_progress' : row.status} label={STATUS_LABELS[row.status]} />
       </section>
       <div className="hackathon-overview-stats">
         <article><span>Performance</span><strong>{percentLabel(row.performance_percent)}</strong></article>
@@ -271,8 +271,8 @@ function LeadProgress({ course, notify }) {
                     <td>{row.tasks_submitted}/{row.tasks_total}<small>{row.tasks_approved} approved · {percentLabel(row.task_percent)}</small></td>
                     <td><strong>{percentLabel(row.performance_percent)}</strong></td>
                     <td>{row.feedback_submitted ? <CircleCheck size={16} className="course-icon-ok" aria-label="Submitted" /> : <span className="course-muted">—</span>}</td>
-                    <td>{row.certificate ? <span className={`course-tag ${row.certificate.status === 'published' ? 'tone-green' : 'tone-muted'}`}>{row.certificate.status === 'published' ? 'Issued' : 'Draft'}</span> : <span className="course-muted">—</span>}</td>
-                    <td><span className={`course-tag ${STATUS_TONES[row.status]}`}>{STATUS_LABELS[row.status]}</span></td>
+                    <td>{row.certificate ? <StatusBadge className="course-tag" status={row.certificate.status === 'published' ? 'issued' : 'draft'}>{row.certificate.status === 'published' ? 'Issued' : 'Draft'}</StatusBadge> : <span className="course-muted">—</span>}</td>
+                    <td><StatusBadge className="course-tag" status={row.status === 'ongoing' ? 'in_progress' : row.status} label={STATUS_LABELS[row.status]} /></td>
                     <td>
                       {row.status === 'completed'
                         ? <button type="button" className="portal-small-button" disabled={busy} onClick={() => setLearnerStatus(row, 'ongoing')}>Reopen</button>

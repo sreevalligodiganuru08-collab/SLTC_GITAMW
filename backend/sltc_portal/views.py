@@ -104,6 +104,28 @@ from .serializers import (
 CERTIFICATE_COLLEGE_NAME = "Gounthami Institute of Technology and Management for Women ( Autonomous )"
 
 
+def reopen_course_completion(certificate):
+    """A course certificate is what marks a learner "completed" (see CourseCertificateListView).
+    When it is revoked or a draft is deleted, the learner goes back to "ongoing" unless another
+    certificate for the same course still stands. Call this after the certificate has been revoked,
+    or just before a draft is deleted."""
+    if not certificate.course_id or not certificate.recipient_id:
+        return False
+    still_certified = Certificate.objects.filter(
+        course_id=certificate.course_id, recipient_id=certificate.recipient_id
+    ).exclude(status=Certificate.Status.REVOKED).exclude(pk=certificate.pk).exists()
+    if still_certified:
+        return False
+    enrollment = Enrollment.objects.filter(
+        course_id=certificate.course_id, user_id=certificate.recipient_id, status=Enrollment.Status.COMPLETED
+    ).first()
+    if not enrollment:
+        return False
+    enrollment.status = Enrollment.Status.ONGOING
+    enrollment.save(update_fields=["status"])
+    return True
+
+
 def validate_selected_domains(hackathon, domain_ids):
     available = list(hackathon.domains.filter(is_available=True))
     if hackathon.domain_selection_mode == "single":
@@ -1675,6 +1697,7 @@ class CertificateDetailView(APIView):
             certificate.revoked_at = timezone.now()
             certificate.revoked_reason = str(request.data.get("revoked_reason") or "").strip()
             certificate.save(update_fields=["status", "revoked_at", "revoked_reason", "updated_at"])
+            reopen_course_completion(certificate)
             CertificateAudit.objects.create(
                 certificate=certificate,
                 actor=request.user,

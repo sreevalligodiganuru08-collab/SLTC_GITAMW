@@ -12,6 +12,7 @@ import SessionManager from './attendance/SessionManager.jsx'
 import StudentAttendance from './attendance/StudentAttendance.jsx'
 import { toLocalInput } from './attendance/format.js'
 import '../eventPortal.css'
+import StatusBadge from './StatusBadge.jsx'
 
 function formatDate(value) {
   if (!value) return 'To be announced'
@@ -26,7 +27,7 @@ function bootcampState(item) {
   return 'upcoming'
 }
 
-const STATE_BADGE = { upcoming: ['Upcoming', 'status-upcoming'], ongoing: ['Ongoing', 'status-ongoing'], completed: ['Completed', 'status-completed'] }
+const STATE_BADGE = { upcoming: ['Upcoming'], ongoing: ['Ongoing'], completed: ['Completed'] }
 const REGISTRATION_REFRESH_MS = 15000
 const EMPTY_FORM = {
   title: '', short_description: '', description: '', starts_at: '', ends_at: '',
@@ -191,7 +192,7 @@ function BootcampManager({ bootcamp, registrations, legacyFeedback, busy, onUpda
   const [filter, setFilter] = useState({ search: '', status: 'all' })
   const rows = registrations.filter((row) => row.bootcamp.id === bootcamp.id)
   const counts = { approved: rows.filter((row) => row.status === 'approved').length, pending: rows.filter((row) => row.status === 'pending').length }
-  const [stateLabel, stateClass] = STATE_BADGE[bootcampState(bootcamp)]
+  const [stateLabel] = STATE_BADGE[bootcampState(bootcamp)]
   const shownRows = rows.filter((row) => {
     if (filter.status !== 'all' && row.status !== filter.status) return false
     const query = filter.search.trim().toLowerCase()
@@ -220,7 +221,7 @@ function BootcampManager({ bootcamp, registrations, legacyFeedback, busy, onUpda
             <div className="hackathon-management-title">
               <span className="portal-kicker">BOOTCAMP MANAGEMENT</span>
               <h2>{bootcamp.title}</h2>
-              <span className={`portal-status-badge ${bootcamp.is_published ? stateClass : 'status-unpublished'}`}>{bootcamp.is_published ? stateLabel : 'Unpublished'}</span>
+              <StatusBadge status={bootcamp.is_published ? bootcampState(bootcamp) : 'unpublished'} label={bootcamp.is_published ? stateLabel : 'Unpublished'} />
               {(bootcamp.short_description || bootcamp.description) && <p>{bootcamp.short_description || bootcamp.description}</p>}
             </div>
             <div className="hackathon-management-facts">
@@ -285,7 +286,7 @@ function BootcampManager({ bootcamp, registrations, legacyFeedback, busy, onUpda
                     <td><strong>{row.student_name || row.user.full_name}</strong><small>{row.college_id || row.user.username}</small></td>
                     <td>{row.department || '—'}</td><td>{row.year_of_study || '—'}</td>
                     <td>{row.user.email}{row.phone_number && <small>{row.phone_number}</small>}</td>
-                    <td><span className={`ep-badge ${row.status}`}>{row.status}</span></td>
+                    <td><StatusBadge className="ep-badge" status={row.status} /></td>
                     <td><div className="ep-actions">
                       <button type="button" className="portal-small-button" disabled={busy || row.status === 'approved'} onClick={() => onUpdateRegistration(row, { status: 'approved' })}>Approve</button>
                       <button type="button" className="portal-small-button" disabled={busy || row.status === 'rejected'} onClick={() => onUpdateRegistration(row, { status: 'rejected' })}>Reject</button>
@@ -332,7 +333,7 @@ function BootcampDetails({ bootcamp, registration, onBack, onRegister }) {
       <div className="ep-head">
         <div><span className="portal-kicker">BOOTCAMP DETAILS</span><h3>{bootcamp.title}</h3></div>
         {registration
-          ? <span className={`ep-badge ${registration.status}`}>{registration.status === 'approved' ? 'Registered · approved' : `Registration ${registration.status}`}</span>
+          ? <StatusBadge className="ep-badge" status={registration.status} label={registration.status === 'approved' ? 'Registered · approved' : `Registration ${registration.status}`} />
           : <button type="button" className="portal-primary-button" disabled={closed} onClick={onRegister}>{closed ? 'Registration closed' : 'Register now'}</button>}
       </div>
       <p>{bootcamp.description}</p>
@@ -496,13 +497,13 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
                   const count = registrations.filter((row) => row.bootcamp.id === item.id).length
                   const mine = registrationFor(item.id)
                   const closed = item.registration_deadline && new Date(item.registration_deadline) < new Date()
-                  const [label, className] = STATE_BADGE[bootcampState(item)]
+                  const [label] = STATE_BADGE[bootcampState(item)]
                   const seatsLeft = item.max_participants ? Math.max(0, item.max_participants - (item.approved_count || 0)) : null
                   return (
                     <article className={`hackathon-listing-card${isLead ? ' hackathon-lead-listing-card' : ''}`} key={item.id}>
                       <div className="hackathon-listing-banner-wrap">
                         <Poster item={item} />
-                        <span className={`portal-status-badge ${isLead && !item.is_published ? 'status-unpublished' : className}`}>{isLead && !item.is_published ? 'Unpublished' : label}</span>
+                        <StatusBadge status={isLead && !item.is_published ? 'unpublished' : bootcampState(item)} label={isLead && !item.is_published ? 'Unpublished' : label} />
                       </div>
                       <div className="hackathon-listing-copy">
                         <h2>{item.title}</h2>
@@ -545,7 +546,7 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
               <tr key={row.id}>
                 <td><strong>{row.user.full_name}</strong><small>{row.college_id || row.user.username}</small></td>
                 <td>{row.bootcamp.title}</td><td>{row.department || '—'}</td><td>{row.year_of_study || '—'}</td><td>{row.user.email}</td>
-                <td><span className={`ep-badge ${row.status}`}>{row.status}</span></td>
+                <td><StatusBadge className="ep-badge" status={row.status} /></td>
                 <td><div className="ep-actions">
                   <button type="button" className="portal-small-button" onClick={() => updateRegistration(row, { status: 'approved' })} disabled={busy || row.status === 'approved'}>Approve</button>
                   <button type="button" className="portal-small-button" onClick={() => updateRegistration(row, { status: 'rejected' })} disabled={busy || row.status === 'rejected'}>Reject</button>
@@ -563,8 +564,8 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
             <article className="ep-session-row" key={row.id}>
               <div><span className="portal-kicker">REGISTRATION</span><strong style={{ color: '#102a52', fontSize: 18 }}>{row.bootcamp.title}</strong><span className="ep-small">Registered {formatDate(row.created_at)} · {formatDate(row.bootcamp.starts_at)} – {formatDate(row.bootcamp.ends_at)}</span></div>
               <div className="ep-actions">
-                <span className={`ep-badge ${row.status}`}>{row.status}</span>
-                {row.certificate_eligible && <span className="ep-badge eligible"><Award size={13} /> Certificate eligible</span>}
+                <StatusBadge className="ep-badge" status={row.status} />
+                {row.certificate_eligible && <StatusBadge className="ep-badge" status="eligible" label="Certificate eligible" />}
                 {row.status === 'approved' && <button type="button" className="portal-primary-button" onClick={() => setTab('attendance')}><QrCode size={15} /> Attendance</button>}
                 {row.status === 'pending' && <span className="ep-small">Attendance opens after approval</span>}
               </div>
