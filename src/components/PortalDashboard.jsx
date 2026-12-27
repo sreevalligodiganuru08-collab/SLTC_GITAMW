@@ -1103,7 +1103,17 @@ export default function PortalDashboard() {
     )
   }
 
-  const saveProfile = () => mutate('/api/profile/', 'PATCH', profileDraft, 'Profile updated.')
+  const saveProfile = () => {
+    const changed = profileDraft && Object.entries(profileDraft).some(([key, value]) => (user[key] || '') !== value)
+    if (!changed) {
+      // Nothing edited: confirm instead of sending an empty update the server would reject.
+      setError('')
+      setNotice('')
+      setTimeout(() => setNotice('Your profile is already up to date.'), 0)
+      return undefined
+    }
+    return mutate('/api/profile/', 'PATCH', profileDraft, 'Profile updated.')
+  }
 
   const renderProfile = () => {
     const draft = profileDraft || {

@@ -21,7 +21,7 @@ self.addEventListener('push', (event) => {
     }
     await self.registration.showNotification(data.title || 'SLTC update', {
       body: data.body || '',
-      icon: data.icon || '/assets/sltc-symbol.png',
+      icon: data.icon || '/assets/sltc-notification-icon.png',
       badge: data.badge || '/assets/sltc-symbol.png',
       tag: data.tag,
       renotify: Boolean(data.tag),

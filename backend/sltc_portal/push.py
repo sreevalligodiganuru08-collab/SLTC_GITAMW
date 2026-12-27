@@ -24,7 +24,8 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-ICON = "/assets/sltc-symbol.png"
+# The symbol on white: notification areas are often dark, where a transparent logo is lost.
+ICON = "/assets/sltc-notification-icon.png"
 BADGE = "/assets/sltc-symbol.png"
 MAX_BODY = 240
 

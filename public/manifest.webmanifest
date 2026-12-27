@@ -8,6 +8,6 @@
   "background_color": "#071b3a",
   "theme_color": "#102a52",
   "icons": [
-    { "src": "/assets/sltc-symbol.png", "type": "image/png", "sizes": "any", "purpose": "any" }
+    { "src": "/assets/sltc-notification-icon.png", "type": "image/png", "sizes": "512x512", "purpose": "any" }
   ]
 }
