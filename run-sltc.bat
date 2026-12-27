@@ -1,6 +1,6 @@
 @echo off
-rem Starts the SLTC portal: Django backend (127.0.0.1:8000) and the React
-rem frontend (127.0.0.1:5173), each in its own window, then opens the site.
+rem Starts the SLTC portal: MySQL (if stopped), the Django backend (127.0.0.1:8000)
+rem and the React frontend (127.0.0.1:5173), each in its own window, then opens the site.
 rem Double-click this file, or run:  run-sltc.bat
 rem To stop the app, close the "SLTC Backend" and "SLTC Frontend" windows.
 setlocal
@@ -12,14 +12,36 @@ echo ===== SLTC Portal =====
 echo.
 
 rem ---- MySQL --------------------------------------------------------------
-sc query MySQL80 | find "RUNNING" >nul
-if errorlevel 1 (
-  echo [!] The MySQL80 service is not running.
-  echo     Start it from an administrator terminal:  net start MySQL80
-  echo.
-  pause
-  exit /b 1
-)
+rem The database normally starts with Windows. If it is stopped, start it here;
+rem Windows asks once for administrator permission because MySQL is a service.
+"%SystemRoot%\System32\sc.exe" query MySQL80 | "%SystemRoot%\System32\findstr.exe" /c:"RUNNING" >nul
+if not errorlevel 1 goto mysql_ready
+echo MySQL is not running. Starting it...
+net start MySQL80 >nul 2>&1
+if not errorlevel 1 goto mysql_wait
+echo Windows will ask for permission to start MySQL. Choose "Yes".
+powershell -NoProfile -Command "try { Start-Process -FilePath net.exe -ArgumentList 'start','MySQL80' -Verb RunAs -WindowStyle Hidden -Wait } catch { exit 1 }"
+:mysql_wait
+set /a MYSQL_TRIES=0
+:mysql_check
+"%SystemRoot%\System32\sc.exe" query MySQL80 | "%SystemRoot%\System32\findstr.exe" /c:"RUNNING" >nul
+if not errorlevel 1 goto mysql_started
+set /a MYSQL_TRIES+=1
+if %MYSQL_TRIES% geq 15 goto mysql_failed
+ping -n 3 127.0.0.1 >nul
+goto mysql_check
+:mysql_failed
+echo.
+echo [!] MySQL could not be started. Open PowerShell as administrator, run
+echo     net start MySQL80
+echo     and then run this file again.
+echo.
+pause
+exit /b 1
+:mysql_started
+echo MySQL started.
+:mysql_ready
+echo MySQL is running.
 
 rem ---- Backend ------------------------------------------------------------
 curl.exe -s -o nul --max-time 3 http://127.0.0.1:8000/api/auth/me/
