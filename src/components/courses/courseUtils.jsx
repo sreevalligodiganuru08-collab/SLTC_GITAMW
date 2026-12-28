@@ -14,6 +14,32 @@ export const TASK_STATES = {
   not_submitted: 'Not submitted',
 }
 
+// Verified module completion (backend course_completion.py).
+export const MODULE_STATUSES = {
+  no_activities: 'Not started',
+  not_started: 'Not started',
+  in_progress: 'In progress',
+  submission_pending: 'Submission pending',
+  completed: 'Completed',
+}
+export const ACTIVITY_STATUSES = {
+  not_started: 'Not started',
+  not_open: 'Not open yet',
+  in_progress: 'In progress',
+  under_review: 'Submitted · under review',
+  approved: 'Approved',
+  completed: 'Completed',
+  revision_required: 'Revision required',
+  missed: 'Missed',
+}
+export function moduleName(modules, id) {
+  const index = (modules || []).findIndex((module) => module.id === id)
+  return index >= 0 ? `Module ${index + 1} · ${modules[index].title}` : ''
+}
+
+// Tone for the shared StatusBadge: "no activities" reads as not started.
+export const moduleBadgeStatus = (status) => (status === 'no_activities' ? 'not_started' : status)
+
 export function yearLabel(year) {
   return { 1: '1st year', 2: '2nd year', 3: '3rd year', 4: '4th year' }[year] || `Year ${year}`
 }
@@ -164,6 +190,20 @@ export function useCourseAction(notify) {
     }
   }, [notify])
   return [busy, run]
+}
+
+/** Calls ``refresh`` when the student returns to the tab or window, so Lead reviews show up without a reload. */
+export function useRefreshOnReturn(refresh, enabled = true) {
+  useEffect(() => {
+    if (!enabled) return undefined
+    const onReturn = () => { if (document.visibilityState === 'visible') refresh() }
+    window.addEventListener('focus', onReturn)
+    document.addEventListener('visibilitychange', onReturn)
+    return () => {
+      window.removeEventListener('focus', onReturn)
+      document.removeEventListener('visibilitychange', onReturn)
+    }
+  }, [refresh, enabled])
 }
 
 export function jsonBody(value) {

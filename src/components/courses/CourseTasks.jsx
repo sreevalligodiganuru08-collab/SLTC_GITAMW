@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ChevronDown, ChevronUp, ExternalLink, FileVideo, Image as ImageGlyph, Link2, ListChecks, Paperclip, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronUp, CircleCheck, ExternalLink, FileVideo, Image as ImageGlyph, Link2, ListChecks, Paperclip, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
 import StatusBadge from '../StatusBadge.jsx'
 import {
-  EmptyPanel, Linkified, TASK_STATES, dateLabel, fileSize, fromLocalInput, jsonBody, toLocalInput,
+  EmptyPanel, Linkified, TASK_STATES, dateLabel, fileSize, fromLocalInput, jsonBody, moduleName, toLocalInput,
   useCourseAction, useCourseData,
 } from './courseUtils.jsx'
 
@@ -17,11 +17,11 @@ function extensionOf(name) {
   return match ? match[0].toLowerCase() : ''
 }
 
-function acceptedLabel(task) {
+export function acceptedLabel(task) {
   return [task.accepts_images && 'Screenshots', task.accepts_videos && 'Videos', task.accepts_links && 'Link'].filter(Boolean).join(' · ')
 }
 
-function dueLabel(task) {
+export function dueLabel(task) {
   const due = new Date(task.due_at)
   const diff = due.getTime() - Date.now()
   if (diff < 0) return `Was due ${dateLabel(task.due_at)}`
@@ -30,7 +30,7 @@ function dueLabel(task) {
   return `Due ${dateLabel(task.due_at)}`
 }
 
-function SubmittedFiles({ files, removing, onToggleRemove }) {
+export function SubmittedFiles({ files, removing, onToggleRemove }) {
   if (!files?.length) return null
   return (
     <ul className="course-file-grid">
@@ -156,7 +156,7 @@ function SubmissionForm({ task, notify, onSubmitted }) {
   )
 }
 
-function StudentTaskCard({ task, notify, open, onToggle, onSubmitted }) {
+export function StudentTaskCard({ task, notify, open, onToggle, onSubmitted, moduleLabel }) {
   const submission = task.submission
   const now = Date.now()
   const canSubmit = task.state !== 'approved' && task.state !== 'closed'
@@ -167,8 +167,10 @@ function StudentTaskCard({ task, notify, open, onToggle, onSubmitted }) {
         <div>
           <div className="course-tag-row">
             {task.week_number && <span className="course-tag tone-navy">Week {task.week_number}</span>}
+            {moduleLabel && <span className="course-tag tone-navy">{moduleLabel}</span>}
             <StatusBadge className="course-tag" status={task.state} label={TASK_STATES[task.state]} />
             {submission?.is_late && <StatusBadge className="course-tag" status="late" />}
+            {!task.is_required && <span className="course-tag tone-navy">Optional</span>}
           </div>
           <h4>{task.title}</h4>
           <small>{dueLabel(task)} · {acceptedLabel(task)} · {task.max_score} marks</small>
@@ -186,7 +188,12 @@ function StudentTaskCard({ task, notify, open, onToggle, onSubmitted }) {
               <small>{submission.evaluated_by_name ? `${submission.evaluated_by_name} · ` : ''}{dateLabel(submission.evaluated_at)}</small>
             </div>
           )}
-          {submission && <p className="course-muted">Last submitted {dateLabel(submission.submitted_at)}{submission.is_late ? ' (after the deadline)' : ''}.</p>}
+          {submission && (
+            <p className="course-submission-receipt">
+              <CircleCheck size={14} aria-hidden="true" /> Submitted {dateLabel(submission.submitted_at)}{submission.is_late ? ' (after the deadline)' : ''}
+              {submission.status === 'submitted' && ' · waiting for your Lead to review'}
+            </p>
+          )}
           {canSubmit ? (
             <SubmissionForm key={submission?.submitted_at || 'new'} task={task} notify={notify} onSubmitted={onSubmitted} />
           ) : (
@@ -204,9 +211,11 @@ function StudentTaskCard({ task, notify, open, onToggle, onSubmitted }) {
   )
 }
 
-function StudentTasks({ course, notify }) {
+function StudentTasks({ course, notify, onOpenModule }) {
   const tasks = useCourseData(`/api/courses/${course.id}/tasks/`)
+  const modules = useCourseData(`/api/courses/${course.id}/modules/`)
   const [openId, setOpenId] = useState(null)
+  const moduleList = modules.data || []
   if (tasks.loading) return <div className="portal-loading-inline">Loading tasks…</div>
   if (tasks.error) return <EmptyPanel title="Tasks unavailable" detail={tasks.error} />
   const list = tasks.data || []
@@ -215,6 +224,15 @@ function StudentTasks({ course, notify }) {
     <section className="course-section">
       <div className="course-section-heading">
         <div><span className="portal-kicker">WEEKLY TASKS</span><h3>Submit your work</h3><p>{list.length ? `${pending} task${pending === 1 ? '' : 's'} waiting for you · upload screenshots, screen recordings or a link.` : 'Upload screenshots, screen recordings or a link for each task.'}</p></div>
+        {moduleList.length > 0 && onOpenModule && (
+          <label className="module-picker">
+            <span>Show one module</span>
+            <select value="" onChange={(event) => event.target.value && onOpenModule(Number(event.target.value))}>
+              <option value="">All modules</option>
+              {moduleList.map((module, index) => <option key={module.id} value={module.id}>Module {index + 1} · {module.title}</option>)}
+            </select>
+          </label>
+        )}
       </div>
       {list.length === 0 ? <EmptyPanel icon={ListChecks} title="No tasks yet" detail="Weekly tasks from your instructor will appear here." /> : (
         <div className="course-list">
@@ -223,6 +241,7 @@ function StudentTasks({ course, notify }) {
               key={task.id}
               task={task}
               notify={notify}
+              moduleLabel={moduleName(moduleList, task.module)}
               open={openId === task.id}
               onToggle={() => setOpenId(openId === task.id ? null : task.id)}
               onSubmitted={(message) => { notify.success(message); tasks.reload({ quiet: true }) }}
@@ -236,7 +255,7 @@ function StudentTasks({ course, notify }) {
 
 /* ------------------------------------------------------------------ lead */
 
-function TaskForm({ course, initial, onCancel, onSaved }) {
+function TaskForm({ course, initial, modules, onCancel, onSaved }) {
   const [values, setValues] = useState(() => ({
     title: initial?.title || '',
     instructions: initial?.instructions || '',
@@ -248,6 +267,8 @@ function TaskForm({ course, initial, onCancel, onSaved }) {
     accepts_links: initial?.accepts_links ?? true,
     max_files: initial?.max_files ?? 3,
     allow_late: initial?.allow_late ?? false,
+    module: initial?.module ?? '',
+    is_required: initial?.is_required ?? true,
   }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -267,6 +288,7 @@ function TaskForm({ course, initial, onCancel, onSaved }) {
       due_at: fromLocalInput(values.due_at),
       max_score: Number(values.max_score),
       max_files: Number(values.max_files),
+      module: values.module === '' ? null : Number(values.module),
       is_published: publish,
     }
     setBusy(true)
@@ -290,6 +312,12 @@ function TaskForm({ course, initial, onCancel, onSaved }) {
       </div>
       <div className="course-form-grid course-form-grid-3">
         <label className="course-form-wide">Task title<input required maxLength={180} value={values.title} onChange={(event) => update('title', event.target.value)} placeholder="e.g. Build a responsive landing page" /></label>
+        <label className="course-form-wide">Module <span className="course-field-hint">Required tasks count towards this module&apos;s completion</span>
+          <select value={values.module} onChange={(event) => update('module', event.target.value)}>
+            <option value="">Course-wide (not part of a module)</option>
+            {(modules || []).map((module, index) => <option key={module.id} value={module.id}>Module {index + 1} · {module.title}</option>)}
+          </select>
+        </label>
         <label>Week <span className="course-field-hint">Optional</span><input type="number" min={1} max={52} value={values.week_number} onChange={(event) => update('week_number', event.target.value)} /></label>
         <label>Due at<input type="datetime-local" required value={values.due_at} onChange={(event) => update('due_at', event.target.value)} /></label>
         <label>Maximum score<input type="number" min={1} max={1000} required value={values.max_score} onChange={(event) => update('max_score', event.target.value)} /></label>
@@ -304,6 +332,7 @@ function TaskForm({ course, initial, onCancel, onSaved }) {
           <label className="course-inline-number">Files per student<input type="number" min={1} max={10} value={values.max_files} onChange={(event) => update('max_files', event.target.value)} /></label>
         )}
         <label className="course-check"><input type="checkbox" checked={values.allow_late} onChange={(event) => update('allow_late', event.target.checked)} /> Accept late submissions <small>marked as late</small></label>
+        <label className="course-check"><input type="checkbox" checked={values.is_required} disabled={values.module === ''} onChange={(event) => update('is_required', event.target.checked)} /> Required to complete the module <small>{values.module === '' ? 'choose a module first' : 'optional tasks do not block completion'}</small></label>
       </fieldset>
       {error && <p className="portal-error" role="alert">{error}</p>}
       <div className="portal-editor-actions">
@@ -319,7 +348,7 @@ function TaskForm({ course, initial, onCancel, onSaved }) {
   )
 }
 
-function ReviewCard({ submission, task, notify, onReviewed }) {
+export function ReviewCard({ submission, task, notify, onReviewed }) {
   const [score, setScore] = useState(submission.score ?? '')
   const [feedback, setFeedback] = useState(submission.feedback || '')
   const [busy, run] = useCourseAction(notify)
@@ -405,13 +434,15 @@ function TaskSubmissions({ taskId, notify, onBack }) {
 
 function LeadTasks({ course, notify, onCourseChanged }) {
   const tasks = useCourseData(`/api/courses/${course.id}/tasks/`)
+  const modules = useCourseData(`/api/courses/${course.id}/modules/`)
+  const moduleList = modules.data || []
   const [busy, run] = useCourseAction(notify)
   const [editing, setEditing] = useState(null)
   const [reviewing, setReviewing] = useState(null)
 
   if (reviewing) return <TaskSubmissions taskId={reviewing} notify={notify} onBack={() => { setReviewing(null); tasks.reload({ quiet: true }) }} />
   if (editing) {
-    return <TaskForm course={course} initial={editing === 'new' ? null : editing} onCancel={() => setEditing(null)} onSaved={(_, message) => { setEditing(null); notify.success(message); tasks.reload({ quiet: true }); onCourseChanged?.() }} />
+    return <TaskForm course={course} initial={editing === 'new' ? null : editing} modules={moduleList} onCancel={() => setEditing(null)} onSaved={(_, message) => { setEditing(null); notify.success(message); tasks.reload({ quiet: true }); onCourseChanged?.() }} />
   }
   if (tasks.loading) return <div className="portal-loading-inline">Loading tasks…</div>
   if (tasks.error) return <EmptyPanel title="Tasks unavailable" detail={tasks.error} />
@@ -441,6 +472,8 @@ function LeadTasks({ course, notify, onCourseChanged }) {
               <div className="course-list-main">
                 <div className="course-tag-row">
                   {task.week_number && <span className="course-tag tone-navy">Week {task.week_number}</span>}
+                  {task.module && <span className="course-tag tone-navy">{moduleName(moduleList, task.module)}</span>}
+                  {task.module && !task.is_required && <span className="course-tag tone-navy">Optional</span>}
                   <StatusBadge className="course-tag" status={task.is_published ? 'published' : 'draft'} />
                   {task.pending_count > 0 && <StatusBadge className="course-tag" status="to_review" label={`${task.pending_count} to review`} />}
                 </div>
@@ -465,8 +498,8 @@ function LeadTasks({ course, notify, onCourseChanged }) {
   )
 }
 
-export default function CourseTasks({ course, isLead, notify, onCourseChanged }) {
+export default function CourseTasks({ course, isLead, notify, onCourseChanged, onOpenModule }) {
   return isLead
     ? <LeadTasks course={course} notify={notify} onCourseChanged={onCourseChanged} />
-    : <StudentTasks course={course} notify={notify} />
+    : <StudentTasks course={course} notify={notify} onOpenModule={onOpenModule} />
 }

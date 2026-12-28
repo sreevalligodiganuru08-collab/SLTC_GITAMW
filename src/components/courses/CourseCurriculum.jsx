@@ -1,12 +1,13 @@
-import { useState } from 'react'
-import { ArrowDown, ArrowUp, BookOpen, Check, Download, ExternalLink, FileText, FileUp, Link2, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { ArrowDown, ArrowRight, ArrowUp, BookOpen, ClipboardList, Download, ExternalLink, FileText, FileUp, Link2, ListChecks, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
-import { EmptyPanel, Linkified, ProgressBar, courseDates, eligibilityLabel, fileSize, jsonBody, useCourseAction, useCourseData } from './courseUtils.jsx'
+import StatusBadge from '../StatusBadge.jsx'
+import { EmptyPanel, Linkified, MODULE_STATUSES, ProgressBar, courseDates, eligibilityLabel, fileSize, jsonBody, moduleBadgeStatus, useCourseAction, useCourseData, useRefreshOnReturn } from './courseUtils.jsx'
 import { CurriculumImportPreview, CurriculumPdfPicker, choicesFor, importCurriculum, importMessage } from './CurriculumPdfImport.jsx'
 
 const MATERIAL_EXTENSIONS = ['.pdf', '.ppt', '.pptx', '.doc', '.docx', '.xls', '.xlsx', '.zip', '.csv', '.txt', '.md', '.py', '.ipynb', '.png', '.jpg', '.jpeg', '.webp']
 
-function MaterialRow({ material, onDelete, busy }) {
+export function MaterialRow({ material, onDelete, busy }) {
   const isFile = material.kind === 'file'
   return (
     <li className="course-material-row">
@@ -97,8 +98,10 @@ function MaterialForm({ modules, busy, onSubmit }) {
   )
 }
 
-export default function CourseCurriculum({ course, isLead, notify, onCourseChanged }) {
+export default function CourseCurriculum({ course, isLead, notify, onCourseChanged, onOpenModule }) {
   const modules = useCourseData(`/api/courses/${course.id}/modules/`)
+  const reloadModules = modules.reload
+  useRefreshOnReturn(useCallback(() => reloadModules({ quiet: true }), [reloadModules]), !isLead)
   const materials = useCourseData(`/api/courses/${course.id}/materials/`)
   const [busy, run] = useCourseAction(notify)
   const [editingId, setEditingId] = useState(null)
@@ -111,11 +114,6 @@ export default function CourseCurriculum({ course, isLead, notify, onCourseChang
   const materialsFor = (moduleId) => materialList.filter((material) => (material.module || null) === moduleId)
   const general = materialsFor(null)
   const completed = moduleList.filter((module) => module.completed).length
-
-  const toggleComplete = async (module) => {
-    const result = await run(() => portalApi(`/api/course-modules/${module.id}/completion/`, { method: module.completed ? 'DELETE' : 'POST' }))
-    if (result.ok) modules.setData(moduleList.map((item) => (item.id === module.id ? { ...item, completed: !module.completed } : item)))
-  }
 
   const move = async (index, direction) => {
     const order = moduleList.map((module) => module.id)
@@ -176,19 +174,33 @@ export default function CourseCurriculum({ course, isLead, notify, onCourseChang
           </div>
           {moduleList.length === 0 ? <EmptyPanel icon={BookOpen} title="Curriculum coming soon" detail="Your instructor has not published the modules yet." /> : (
             <ol className="course-module-list">
-              {moduleList.map((module, index) => (
+              {moduleList.map((module, index) => {
+                const progress = module.progress || { status: 'no_activities', required_total: 0, completed_count: 0, pending_count: 0, task_total: 0, test_total: 0 }
+                const percent = progress.required_total ? (100 * progress.completed_count) / progress.required_total : 0
+                return (
                 <li key={module.id} className={`course-module-card${module.completed ? ' is-complete' : ''}`}>
                   <div className="course-module-head">
                     <span className="course-module-number">{String(index + 1).padStart(2, '0')}</span>
                     <div><h4>{module.title}</h4>{module.summary && <p>{module.summary}</p>}</div>
-                    <button type="button" className={`course-done-toggle${module.completed ? ' is-done' : ''}`} disabled={busy} aria-pressed={module.completed} onClick={() => toggleComplete(module)}>
-                      <Check size={15} /> {module.completed ? 'Done' : 'Mark as done'}
+                    <StatusBadge className="course-tag" status={moduleBadgeStatus(progress.status)} label={MODULE_STATUSES[progress.status]} />
+                  </div>
+                  <div className="module-progress-row">
+                    <span className="module-progress-counts">
+                      <span><ListChecks size={14} aria-hidden="true" /> {progress.task_total} task{progress.task_total === 1 ? '' : 's'}</span>
+                      <span><ClipboardList size={14} aria-hidden="true" /> {progress.test_total} test{progress.test_total === 1 ? '' : 's'}</span>
+                      {progress.required_total > 0 && <span><strong>{progress.completed_count}</strong> of {progress.required_total} done</span>}
+                    </span>
+                    {progress.required_total > 0 && <ProgressBar value={percent} label={`${module.title} progress`} />}
+                    <button type="button" className="portal-primary-button module-open-button" onClick={() => onOpenModule?.(module.id)}>
+                      {module.completed ? 'View tasks & submissions' : 'View tasks & complete'} <ArrowRight size={15} />
                     </button>
                   </div>
+                  {progress.status === 'no_activities' && <p className="module-empty-note">{progress.message || 'No learning activities have been assigned to this module yet. Please wait for your Lead to publish the required activities.'}</p>}
                   {module.topics.length > 0 && <div className="course-topic-chips">{module.topics.map((topic) => <span key={topic}>{topic}</span>)}</div>}
                   {materialsFor(module.id).length > 0 && <ul className="course-material-list">{materialsFor(module.id).map((material) => <MaterialRow key={material.id} material={material} />)}</ul>}
                 </li>
-              ))}
+                )
+              })}
             </ol>
           )}
         </section>
@@ -210,7 +222,7 @@ export default function CourseCurriculum({ course, isLead, notify, onCourseChang
     <div className="course-panel-stack">
       <section className="course-section">
         <div className="course-section-heading">
-          <div><span className="portal-kicker">UPLOAD CURRICULUM</span><h3>Modules</h3><p>Students see modules in this order and can mark each one as done.</p></div>
+          <div><span className="portal-kicker">UPLOAD CURRICULUM</span><h3>Modules</h3><p>Students see modules in this order. A module is completed automatically once its published, required tasks and tests are done.</p></div>
           {!adding && !importing && (
             <div className="course-row-actions">
               <button type="button" className="portal-secondary-button" onClick={() => setImporting(true)}><FileUp size={16} /> Import from PDF</button>

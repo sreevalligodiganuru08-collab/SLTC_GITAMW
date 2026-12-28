@@ -29,11 +29,19 @@ class CourseModule(models.Model):
 
 
 class CourseModuleCompletion(models.Model):
+    """A student's completion of one module.
+
+    ``verified_at`` is set by ``course_completion.sync_completions`` when every published, required
+    task and test of the module is satisfied, and cleared again if that stops being true. Rows from the
+    older self-marked "done" button have ``verified_at`` empty: they are kept as history but never count.
+    """
+
     module = models.ForeignKey(CourseModule, on_delete=models.CASCADE, related_name="completions")
     student = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="course_module_completions"
     )
     completed_at = models.DateTimeField(auto_now_add=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -142,6 +150,12 @@ class CourseTest(models.Model):
         CLASS = "class", "Class test"
 
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="tests")
+    # The module this test belongs to; empty for a course-wide test. Published tests that are
+    # required count towards that module's completion.
+    module = models.ForeignKey(
+        CourseModule, on_delete=models.SET_NULL, null=True, blank=True, related_name="tests"
+    )
+    is_required = models.BooleanField(default=True)
     title = models.CharField(max_length=180)
     test_type = models.CharField(max_length=10, choices=TestType.choices, default=TestType.TOPIC)
     topic = models.CharField(max_length=180, blank=True)
@@ -196,6 +210,12 @@ class CourseTask(models.Model):
     """Weekly practical task; students submit screenshots, videos and/or a link."""
 
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="tasks")
+    # The module this task belongs to; empty for a course-wide task. Published tasks that are
+    # required count towards that module's completion.
+    module = models.ForeignKey(
+        CourseModule, on_delete=models.SET_NULL, null=True, blank=True, related_name="tasks"
+    )
+    is_required = models.BooleanField(default=True)
     title = models.CharField(max_length=180)
     instructions = models.TextField()
     week_number = models.PositiveSmallIntegerField(null=True, blank=True)

@@ -3,7 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, CircleCheck, CircleX, Clipboa
 import { portalApi } from '../../lib/portalApi.js'
 import StatusBadge from '../StatusBadge.jsx'
 import {
-  EmptyPanel, Linkified, ProgressBar, TEST_TYPES, dateLabel, fromLocalInput, jsonBody, percentLabel, toLocalInput,
+  EmptyPanel, Linkified, ProgressBar, TEST_TYPES, dateLabel, fromLocalInput, jsonBody, moduleName, percentLabel, toLocalInput,
   useCourseAction, useCourseData,
 } from './courseUtils.jsx'
 
@@ -26,7 +26,7 @@ function windowLabel(test) {
 
 /* ------------------------------------------------------------------ student */
 
-function TestRunner({ test, notify, onExit, onFinished }) {
+export function TestRunner({ test, notify, onExit, onFinished }) {
   const [answers, setAnswers] = useState(() => test.attempt?.answers || {})
   const [current, setCurrent] = useState(0)
   const [saveState, setSaveState] = useState('saved')
@@ -174,7 +174,7 @@ function TestRunner({ test, notify, onExit, onFinished }) {
   )
 }
 
-function TestReview({ test, onBack }) {
+export function TestReview({ test, onBack }) {
   const review = test.review || []
   return (
     <section className="course-section">
@@ -215,7 +215,7 @@ function TestReview({ test, onBack }) {
   )
 }
 
-function StudentTestCard({ test, busy, onStart, onReview }) {
+export function StudentTestCard({ test, busy, onStart, onReview }) {
   const attempt = test.attempt
   const submitted = attempt?.status === 'submitted'
   const percent = submitted && attempt.max_score ? Math.round((100 * attempt.score) / attempt.max_score) : null
@@ -313,7 +313,7 @@ function StudentTests({ course, notify }) {
 
 /* ------------------------------------------------------------------ lead */
 
-function TestBuilder({ course, initial, notify, onCancel, onSaved }) {
+function TestBuilder({ course, initial, modules, notify, onCancel, onSaved }) {
   const locked = (initial?.attempt_count || 0) > 0
   const [values, setValues] = useState(() => {
     const opens = initial?.opens_at || ''
@@ -325,6 +325,8 @@ function TestBuilder({ course, initial, notify, onCancel, onSaved }) {
       opens_at: toLocalInput(opens),
       closes_at: toLocalInput(initial?.closes_at),
       duration_minutes: initial?.duration_minutes || 30,
+      module: initial?.module ?? '',
+      is_required: initial?.is_required ?? true,
     }
   })
   const [questions, setQuestions] = useState(() => (
@@ -369,6 +371,7 @@ function TestBuilder({ course, initial, notify, onCancel, onSaved }) {
       opens_at: fromLocalInput(values.opens_at),
       closes_at: fromLocalInput(values.closes_at),
       duration_minutes: duration,
+      module: values.module === '' ? null : Number(values.module),
       is_published: publish,
     }
     if (!locked) {
@@ -403,6 +406,13 @@ function TestBuilder({ course, initial, notify, onCancel, onSaved }) {
       </div>
       <div className="course-form-grid">
         <label className="course-form-wide">Test title<input required maxLength={180} value={values.title} onChange={(event) => update('title', event.target.value)} placeholder="e.g. Week 2 · Arrays and loops" /></label>
+        <label className="course-form-wide">Module <span className="course-field-hint">Required tests count towards this module&apos;s completion</span>
+          <select value={values.module} onChange={(event) => update('module', event.target.value)}>
+            <option value="">Course-wide (not part of a module)</option>
+            {(modules || []).map((module, index) => <option key={module.id} value={module.id}>Module {index + 1} · {module.title}</option>)}
+          </select>
+        </label>
+        <label className="course-check course-form-wide"><input type="checkbox" checked={values.is_required} disabled={values.module === ''} onChange={(event) => update('is_required', event.target.checked)} /> Required to complete the module <small>{values.module === '' ? 'choose a module first' : 'submitting the attempt completes it'}</small></label>
         <label>Test type<select value={values.test_type} onChange={(event) => update('test_type', event.target.value)}>{Object.entries(TEST_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label>Topic <span className="course-field-hint">Optional</span><input maxLength={180} value={values.topic} onChange={(event) => update('topic', event.target.value)} placeholder="e.g. JavaScript basics" /></label>
         <label>Opens at<input type="datetime-local" required value={values.opens_at} onChange={(event) => update('opens_at', event.target.value)} /></label>
@@ -534,6 +544,8 @@ function TestResults({ testId, onBack }) {
 
 function LeadTests({ course, notify, onCourseChanged }) {
   const tests = useCourseData(`/api/courses/${course.id}/tests/`)
+  const modules = useCourseData(`/api/courses/${course.id}/modules/`)
+  const moduleList = modules.data || []
   const [busy, run] = useCourseAction(notify)
   const [editing, setEditing] = useState(null)
   const [resultsFor, setResultsFor] = useState(null)
@@ -545,6 +557,7 @@ function LeadTests({ course, notify, onCourseChanged }) {
       <TestBuilder
         course={course}
         notify={notify}
+        modules={moduleList}
         initial={editing === 'new' ? null : editing}
         onCancel={() => setEditing(null)}
         onSaved={(_, message) => { setEditing(null); notify.success(message); tests.reload({ quiet: true }); onCourseChanged?.() }}
@@ -583,6 +596,8 @@ function LeadTests({ course, notify, onCourseChanged }) {
                 <div className="course-list-main">
                   <div className="course-tag-row">
                     <span className="course-tag tone-navy">{TEST_TYPES[test.test_type]}</span>
+                    {test.module && <span className="course-tag tone-navy">{moduleName(moduleList, test.module)}</span>}
+                    {test.module && !test.is_required && <span className="course-tag tone-navy">Optional</span>}
                     <StatusBadge className="course-tag" status={test.is_published ? state : 'draft'} label={test.is_published ? STATE_LABELS[state] : 'Draft'} />
                   </div>
                   <h4>{test.title}</h4>

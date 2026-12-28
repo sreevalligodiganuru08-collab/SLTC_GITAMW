@@ -52,6 +52,7 @@ from .course_serializers import (
     CourseWorkspaceSerializer,
     learner_payload,
 )
+from .course_completion import NO_ACTIVITIES_MESSAGE, recalculate, recalculate_modules
 from .curriculum_import import CurriculumReadError, extract_curriculum
 from .models import Certificate, CertificateAudit, Course, Enrollment, HackathonFeedbackResponse, User
 from .permissions import IsLead
@@ -100,6 +101,19 @@ def is_lead(user):
 def require_lead(user):
     if not is_lead(user):
         raise PermissionDenied("Lead access is required for this action.")
+
+
+def can_manage_course(user, course):
+    """Leads see student work only for courses they created or instruct (superusers for all)."""
+    if not is_lead(user):
+        return False
+    return user.is_superuser or user.id in (course.created_by_id, course.instructor_id)
+
+
+def require_course_manager(user, course):
+    require_lead(user)
+    if not can_manage_course(user, course):
+        raise PermissionDenied("Only this course's creator or instructor can see its student submissions.")
 
 
 def require_student(user):
@@ -456,14 +470,16 @@ class CourseInstructorListView(APIView):
 class CourseModuleListView(APIView):
     def get(self, request, pk):
         course = load_course(request, pk, start=True)
-        completed = set()
+        context = {}
         if request.user.role == User.Role.STUDENT:
-            completed = set(CourseModuleCompletion.objects.filter(
-                module__course=course, student=request.user
-            ).values_list("module_id", flat=True))
-        return Response(CourseModuleSerializer(
-            course.modules.all(), many=True, context={"completed_module_ids": completed}
-        ).data)
+            results = recalculate(course, [request.user.id])
+            context = {
+                "module_progress": {module_id: result for (module_id, _), result in results.items()},
+                "completed_module_ids": {
+                    module_id for (module_id, _), result in results.items() if result["status"] == "completed"
+                },
+            }
+        return Response(CourseModuleSerializer(course.modules.all(), many=True, context=context).data)
 
     def post(self, request, pk):
         require_lead(request.user)
@@ -503,20 +519,76 @@ class CourseModuleDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def module_progress_payload(result):
+    return {key: result[key] for key in (
+        "status", "required_total", "completed_count", "pending_count", "task_total", "test_total",
+        "under_review", "remaining", "message", "completed_at", "last_activity", "items",
+    )}
+
+
 class CourseModuleCompletionView(APIView):
+    """Module completion is verified, never self-reported.
+
+    POST re-checks the module's published, required tasks and tests for the signed-in student and
+    returns the result: 200 when the module is completed, 400 with what is still missing otherwise.
+    Nothing the client sends can mark a module completed.
+    """
+
     def post(self, request, pk):
         require_student(request.user)
         module = get_object_or_404(CourseModule.objects.select_related("course"), pk=pk)
-        load_course(request, module.course_id, start=True)
-        CourseModuleCompletion.objects.get_or_create(module=module, student=request.user)
-        return Response({"module": module.id, "completed": True})
+        course = load_course(request, module.course_id, start=True)
+        result = recalculate(course, [request.user.id], [module.id])[(module.id, request.user.id)]
+        payload = {"module": module.id, "completed": result["status"] == "completed", **module_progress_payload(result)}
+        if result["status"] == "completed":
+            return Response(payload)
+        if result["status"] == "no_activities":
+            payload["detail"] = NO_ACTIVITIES_MESSAGE
+        else:
+            payload["detail"] = "Complete the remaining activities first: {}.".format(", ".join(result["remaining"]))
+        return Response(payload, status=status.HTTP_400_BAD_REQUEST)
 
     def delete(self, request, pk):
         require_student(request.user)
+        raise ValidationError({"detail": "Module completion is updated automatically from your submissions."})
+
+
+class CourseModuleActivitiesView(APIView):
+    """A student's tasks and tests for one module, with their progress and the module's materials."""
+
+    def get(self, request, pk):
+        require_student(request.user)
         module = get_object_or_404(CourseModule.objects.select_related("course"), pk=pk)
-        load_course(request, module.course_id)
-        CourseModuleCompletion.objects.filter(module=module, student=request.user).delete()
-        return Response({"module": module.id, "completed": False})
+        course = load_course(request, module.course_id, start=True)
+        now = timezone.now()
+        result = recalculate(course, [request.user.id], [module.id], now)[(module.id, request.user.id)]
+        tasks = list(course.tasks.filter(module=module, is_published=True))
+        submissions = {
+            submission.task_id: submission
+            for submission in CourseTaskSubmission.objects.filter(
+                task__in=tasks, student=request.user
+            ).select_related("evaluated_by").prefetch_related("files")
+        }
+        task_rows = []
+        for task in tasks:
+            data = CourseTaskSerializer(task).data
+            data["state"] = task_state(task, submissions.get(task.id), now)
+            data["submission"] = submission_payload(submissions[task.id]) if task.id in submissions else None
+            task_rows.append(data)
+        tests = list(course.tests.filter(module=module, is_published=True))
+        attempts = {
+            attempt.test_id: attempt
+            for attempt in CourseTestAttempt.objects.filter(test__in=tests, student=request.user).select_related("test")
+        }
+        materials = CourseMaterialSerializer(course.materials.filter(module=module), many=True).data
+        return Response({
+            "module": {"id": module.id, "title": module.title, "summary": module.summary, "topics": module.topics,
+                       "position": list(course.modules.values_list("id", flat=True)).index(module.id) + 1},
+            "progress": module_progress_payload(result),
+            "tasks": task_rows,
+            "tests": [student_test_payload(test, attempts.get(test.id), now) for test in tests],
+            "materials": materials,
+        })
 
 
 class CourseMaterialListView(APIView):
@@ -949,6 +1021,8 @@ def student_test_payload(test, attempt, now=None):
     finalize_if_expired(attempt, now)
     payload = {
         "id": test.id,
+        "module": test.module_id,
+        "is_required": test.is_required,
         "title": test.title,
         "test_type": test.test_type,
         "topic": test.topic,
@@ -1024,9 +1098,10 @@ class CourseTestListView(APIView):
     def post(self, request, pk):
         require_lead(request.user)
         course = get_object_or_404(Course, pk=pk)
-        serializer = CourseTestSerializer(data=request.data)
+        serializer = CourseTestSerializer(data=request.data, context={"course": course})
         serializer.is_valid(raise_exception=True)
         test = serializer.save(course=course, created_by=request.user)
+        recalculate_modules(course, [test.module_id])
         return Response(lead_test_payload(test), status=status.HTTP_201_CREATED)
 
 
@@ -1043,19 +1118,25 @@ class CourseTestDetailView(APIView):
 
     def patch(self, request, pk):
         require_lead(request.user)
-        test = get_object_or_404(CourseTest, pk=pk)
-        serializer = CourseTestSerializer(test, data=request.data, partial=True)
+        test = get_object_or_404(CourseTest.objects.select_related("course"), pk=pk)
+        previous_module = test.module_id
+        serializer = CourseTestSerializer(test, data=request.data, partial=True, context={"course": test.course})
         serializer.is_valid(raise_exception=True)
         if "questions" in serializer.validated_data and test.attempts.exists():
             if serializer.validated_data["questions"] != test.questions:
                 raise ValidationError({
                     "questions": "Questions cannot be changed after students have started this test."
                 })
-        return Response(lead_test_payload(serializer.save()))
+        test = serializer.save()
+        recalculate_modules(test.course, [previous_module, test.module_id])
+        return Response(lead_test_payload(test))
 
     def delete(self, request, pk):
         require_lead(request.user)
-        get_object_or_404(CourseTest, pk=pk).delete()
+        test = get_object_or_404(CourseTest.objects.select_related("course"), pk=pk)
+        course, module_id = test.course, test.module_id
+        test.delete()
+        recalculate_modules(course, [module_id])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -1119,13 +1200,15 @@ class CourseTestSubmitView(APIView):
             else:
                 finalize_attempt(attempt, now=now)
         attempt.refresh_from_db()
+        if test.module_id:
+            recalculate(test.course, [request.user.id], [test.module_id])
         return Response(student_test_payload(test, attempt))
 
 
 class CourseTestResultsView(APIView):
     def get(self, request, pk):
-        require_lead(request.user)
-        test = get_object_or_404(CourseTest, pk=pk)
+        test = get_object_or_404(CourseTest.objects.select_related("course"), pk=pk)
+        require_course_manager(request.user, test.course)
         attempts = list(test.attempts.select_related("student", "test").order_by("student__full_name"))
         for attempt in attempts:
             finalize_if_expired(attempt)
@@ -1249,27 +1332,33 @@ class CourseTaskListView(APIView):
     def post(self, request, pk):
         require_lead(request.user)
         course = get_object_or_404(Course, pk=pk)
-        serializer = CourseTaskSerializer(data=request.data)
+        serializer = CourseTaskSerializer(data=request.data, context={"course": course})
         serializer.is_valid(raise_exception=True)
         task = serializer.save(course=course, created_by=request.user)
+        recalculate_modules(course, [task.module_id])
         return Response(CourseTaskSerializer(task).data, status=status.HTTP_201_CREATED)
 
 
 class CourseTaskDetailView(APIView):
     def patch(self, request, pk):
         require_lead(request.user)
-        task = get_object_or_404(CourseTask, pk=pk)
-        serializer = CourseTaskSerializer(task, data=request.data, partial=True)
+        task = get_object_or_404(CourseTask.objects.select_related("course"), pk=pk)
+        previous_module = task.module_id
+        serializer = CourseTaskSerializer(task, data=request.data, partial=True, context={"course": task.course})
         serializer.is_valid(raise_exception=True)
-        return Response(CourseTaskSerializer(serializer.save()).data)
+        task = serializer.save()
+        recalculate_modules(task.course, [previous_module, task.module_id])
+        return Response(CourseTaskSerializer(task).data)
 
     def delete(self, request, pk):
         require_lead(request.user)
-        task = get_object_or_404(CourseTask, pk=pk)
+        task = get_object_or_404(CourseTask.objects.select_related("course"), pk=pk)
+        course, module_id = task.course, task.module_id
         files = [item.file for item in CourseTaskFile.objects.filter(submission__task=task)]
         task.delete()
         for field in files:
             delete_stored_file(field)
+        recalculate_modules(course, [module_id])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -1361,14 +1450,16 @@ class CourseTaskSubmitView(APIView):
                 item.save()
         for field in removed_fields:
             delete_stored_file(field)
+        if task.module_id:
+            recalculate(task.course, [request.user.id], [task.module_id])
         submission = CourseTaskSubmission.objects.select_related("evaluated_by").prefetch_related("files").get(pk=submission.pk)
         return Response(submission_payload(submission), status=status.HTTP_201_CREATED)
 
 
 class CourseTaskSubmissionListView(APIView):
     def get(self, request, pk):
-        require_lead(request.user)
         task = get_object_or_404(CourseTask.objects.select_related("course"), pk=pk)
+        require_course_manager(request.user, task.course)
         submissions = list(task.submissions.select_related("student", "evaluated_by").prefetch_related("files"))
         submitted_ids = {submission.student_id for submission in submissions}
         missing = [learner_payload(student) for student in learner_queryset(task.course) if student.id not in submitted_ids]
@@ -1381,8 +1472,8 @@ class CourseTaskSubmissionListView(APIView):
 
 class CourseTaskReviewView(APIView):
     def patch(self, request, pk):
-        require_lead(request.user)
-        submission = get_object_or_404(CourseTaskSubmission.objects.select_related("task"), pk=pk)
+        submission = get_object_or_404(CourseTaskSubmission.objects.select_related("task__course"), pk=pk)
+        require_course_manager(request.user, submission.task.course)
         serializer = CourseTaskReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -1397,15 +1488,19 @@ class CourseTaskReviewView(APIView):
         submission.evaluated_by = request.user
         submission.evaluated_at = timezone.now()
         submission.save(update_fields=["status", "score", "feedback", "evaluated_by", "evaluated_at", "updated_at"])
+        if submission.task.module_id:
+            recalculate(submission.task.course, [submission.student_id], [submission.task.module_id])
         submission = CourseTaskSubmission.objects.select_related("student", "evaluated_by").prefetch_related("files").get(pk=pk)
         return Response(submission_payload(submission, include_student=True))
 
 
 class CourseTaskFileDownloadView(APIView):
     def get(self, request, pk):
-        item = get_object_or_404(CourseTaskFile.objects.select_related("submission__task"), pk=pk)
+        item = get_object_or_404(CourseTaskFile.objects.select_related("submission__task__course"), pk=pk)
         submission = item.submission
-        if not is_lead(request.user):
+        if is_lead(request.user):
+            require_course_manager(request.user, submission.task.course)
+        else:
             if submission.student_id != request.user.id:
                 raise Http404
             load_course(request, submission.task.course_id)
@@ -1424,11 +1519,11 @@ def compute_progress(course, students, now=None):
     tests = list(course.tests.filter(is_published=True, opens_at__lte=now))
     tasks = list(course.tasks.filter(is_published=True))
 
+    # Only verified completions count: every required activity of the module is satisfied.
     completions = {}
-    for module_id, student_id in CourseModuleCompletion.objects.filter(
-        module_id__in=module_ids, student_id__in=student_ids
-    ).values_list("module_id", "student_id"):
-        completions.setdefault(student_id, set()).add(module_id)
+    for (module_id, student_id), result in recalculate(course, student_ids, now=now).items():
+        if result["status"] == "completed":
+            completions.setdefault(student_id, set()).add(module_id)
 
     attempts = {}
     for attempt in CourseTestAttempt.objects.filter(test__in=tests, student_id__in=student_ids).select_related("test"):
@@ -1499,6 +1594,7 @@ class CourseProgressView(APIView):
         course = load_course(request, pk, start=True)
         now = timezone.now()
         if is_lead(request.user):
+            require_course_manager(request.user, course)
             learners = list(learner_queryset(course))
             progress, _, _ = compute_progress(course, learners, now)
             rows = [progress[learner.id] for learner in learners]
@@ -1518,7 +1614,9 @@ class CourseProgressView(APIView):
         row = progress[request.user.id]
         attempts = {a.test_id: a for a in CourseTestAttempt.objects.filter(test__in=tests, student=request.user)}
         submissions = {s.task_id: s for s in CourseTaskSubmission.objects.filter(task__in=tasks, student=request.user)}
-        completed = set(CourseModuleCompletion.objects.filter(module__course=course, student=request.user).values_list("module_id", flat=True))
+        completed = set(CourseModuleCompletion.objects.filter(
+            module__course=course, student=request.user, verified_at__isnull=False
+        ).values_list("module_id", flat=True))
         row["modules"] = [
             {"id": module.id, "title": module.title, "completed": module.id in completed}
             for module in course.modules.all()
@@ -1543,6 +1641,178 @@ class CourseProgressView(APIView):
             for task in tasks
         ]
         return Response(row)
+
+
+def tracking_row(student, module, result, enrollment):
+    items = result["items"] if result else []
+    touched = [item for item in items if item["status"] not in ("not_started", "not_open", "missed")]
+    return {
+        "student": learner_payload(student),
+        "module": {"id": module.id, "title": module.title},
+        "enrollment_status": enrollment.status if enrollment else "not_started",
+        "module_status": result["status"] if result else "no_activities",
+        "required_total": result["required_total"] if result else 0,
+        "completed_count": result["completed_count"] if result else 0,
+        "pending_count": result["pending_count"] if result else 0,
+        "task_total": result["task_total"] if result else 0,
+        "test_total": result["test_total"] if result else 0,
+        "under_review": result["under_review"] if result else 0,
+        "revision_required": sum(1 for item in items if item["status"] == "revision_required"),
+        "missed": sum(1 for item in items if item["status"] == "missed"),
+        "has_submissions": bool(touched),
+        "completed_at": result["completed_at"] if result else None,
+        "last_activity": result["last_activity"] if result else None,
+    }
+
+
+class CourseSubmissionTrackingView(APIView):
+    """Lead view: every assigned learner's progress in one module, plus per-module summaries.
+
+    ``?module=<id>`` picks the module; without it the first module that has required activities
+    (or simply the first module) is shown.
+    """
+
+    def get(self, request, pk):
+        course = get_object_or_404(Course.objects.select_related("instructor"), pk=pk)
+        require_course_manager(request.user, course)
+        now = timezone.now()
+        modules = list(course.modules.all())
+        learners = list(learner_queryset(course))
+        results = recalculate(course, [learner.id for learner in learners], now=now)
+        enrollments = {e.user_id: e for e in Enrollment.objects.filter(course=course, user__in=learners)}
+
+        summaries = []
+        for index, module in enumerate(modules, start=1):
+            rows = [results.get((module.id, learner.id)) for learner in learners]
+            rows = [row for row in rows if row]
+            first = rows[0] if rows else None
+            counts = {key: sum(1 for row in rows if row["status"] == key) for key in (
+                "not_started", "in_progress", "submission_pending", "completed")}
+            summaries.append({
+                "id": module.id, "title": module.title, "position": index,
+                "required_total": first["required_total"] if first else (
+                    course.tasks.filter(module=module, is_published=True, is_required=True).count()
+                    + course.tests.filter(module=module, is_published=True, is_required=True).count()
+                ),
+                "task_total": first["task_total"] if first else 0,
+                "test_total": first["test_total"] if first else 0,
+                "learners": len(learners),
+                "under_review": sum(row["under_review"] for row in rows),
+                **counts,
+            })
+
+        selected = None
+        wanted = request.query_params.get("module")
+        if wanted:
+            try:
+                selected = next(module for module in modules if module.id == int(wanted))
+            except (StopIteration, ValueError):
+                raise ValidationError({"module": "Choose a module from this course."})
+        elif modules:
+            selected = next(
+                (module for module, summary in zip(modules, summaries) if summary["required_total"]), modules[0]
+            )
+
+        rows = [
+            tracking_row(learner, selected, results.get((selected.id, learner.id)), enrollments.get(learner.id))
+            for learner in learners
+        ] if selected else []
+        return Response({
+            "course": {"id": course.id, "title": course.title},
+            "modules": summaries,
+            "module": selected.id if selected else None,
+            "summary": {
+                "learners": len(learners),
+                "started": sum(1 for learner in learners if learner.id in enrollments),
+                "modules": len(modules),
+                "modules_with_activities": sum(1 for summary in summaries if summary["required_total"]),
+                "modules_completed": sum(summary["completed"] for summary in summaries),
+                "under_review": sum(summary["under_review"] for summary in summaries),
+            },
+            "rows": rows,
+        })
+
+
+def test_attempt_record(test, attempt):
+    if not attempt:
+        return None
+    submitted = bool(attempt.submitted_at)
+    return {
+        "status": "submitted" if submitted else "in_progress",
+        "started_at": attempt.started_at,
+        "submitted_at": attempt.submitted_at,
+        "score": attempt.score if submitted else None,
+        "max_score": attempt.max_score or test.total_marks,
+        "answered": len(attempt.answers or {}),
+        "question_count": len(test.questions or []),
+    }
+
+
+class CourseLearnerRecordView(APIView):
+    """Lead view of one learner: every module, its required activities, submissions (with files),
+    test attempts, scores and feedback. Reviews go through the existing review endpoint."""
+
+    def get(self, request, pk, user_id):
+        course = get_object_or_404(Course.objects.select_related("instructor"), pk=pk)
+        require_course_manager(request.user, course)
+        student = learner_queryset(course).filter(pk=user_id).first()
+        if student is None:
+            # Former learners (branch or year changed) keep their record if they left work behind.
+            student = get_object_or_404(
+                User.objects.filter(role=User.Role.STUDENT).filter(
+                    Q(course_task_submissions__task__course=course)
+                    | Q(course_test_attempts__test__course=course)
+                    | Q(enrollment__course=course)
+                ).distinct(),
+                pk=user_id,
+            )
+        now = timezone.now()
+        results = recalculate(course, [student.id], now=now)
+        tasks = list(course.tasks.filter(is_published=True))
+        tests = list(course.tests.filter(is_published=True))
+        submissions = {
+            item.task_id: item for item in CourseTaskSubmission.objects.filter(
+                task__in=tasks, student=student
+            ).select_related("evaluated_by", "student").prefetch_related("files")
+        }
+        attempts = {}
+        for attempt in CourseTestAttempt.objects.filter(test__in=tests, student=student).select_related("test"):
+            finalize_if_expired(attempt, now)
+            attempts[attempt.test_id] = attempt
+
+        def task_record(task):
+            submission = submissions.get(task.id)
+            data = CourseTaskSerializer(task).data
+            data["state"] = task_state(task, submission, now)
+            data["submission"] = submission_payload(submission, include_student=True) if submission else None
+            return data
+
+        def test_record(test):
+            return {
+                "id": test.id, "title": test.title, "test_type": test.test_type, "module": test.module_id,
+                "is_required": test.is_required, "opens_at": test.opens_at, "closes_at": test.closes_at,
+                "total_marks": test.total_marks, "state": test_state(test, now),
+                "attempt": test_attempt_record(test, attempts.get(test.id)),
+            }
+
+        modules = []
+        for index, module in enumerate(course.modules.all(), start=1):
+            result = results.get((module.id, student.id))
+            modules.append({
+                "id": module.id, "title": module.title, "position": index,
+                "progress": module_progress_payload(result) if result else None,
+                "tasks": [task_record(task) for task in tasks if task.module_id == module.id],
+                "tests": [test_record(test) for test in tests if test.module_id == module.id],
+            })
+        enrollment = Enrollment.objects.filter(course=course, user=student).first()
+        return Response({
+            "student": learner_payload(student),
+            "enrollment_status": enrollment.status if enrollment else "not_started",
+            "started_at": enrollment.created_at if enrollment else None,
+            "modules": modules,
+            "course_tasks": [task_record(task) for task in tasks if task.module_id is None],
+            "course_tests": [test_record(test) for test in tests if test.module_id is None],
+        })
 
 
 class CourseLearnerStatusView(APIView):

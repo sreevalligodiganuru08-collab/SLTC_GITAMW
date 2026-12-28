@@ -113,10 +113,11 @@ class CourseModuleSerializer(serializers.ModelSerializer):
         child=serializers.CharField(max_length=200, allow_blank=True), required=False, default=list, max_length=40
     )
     completed = serializers.SerializerMethodField()
+    progress = serializers.SerializerMethodField()
 
     class Meta:
         model = CourseModule
-        fields = ["id", "title", "summary", "topics", "position", "completed", "created_at", "updated_at"]
+        fields = ["id", "title", "summary", "topics", "position", "completed", "progress", "created_at", "updated_at"]
         read_only_fields = ["position", "created_at", "updated_at"]
 
     def validate_title(self, value):
@@ -130,6 +131,28 @@ class CourseModuleSerializer(serializers.ModelSerializer):
 
     def get_completed(self, obj):
         return obj.id in self.context.get("completed_module_ids", set())
+
+    def get_progress(self, obj):
+        """The student's verified progress in this module (see course_completion); None for Leads."""
+        result = self.context.get("module_progress", {}).get(obj.id)
+        if not result:
+            return None
+        return {key: result[key] for key in (
+            "status", "required_total", "completed_count", "pending_count", "task_total", "test_total",
+            "remaining", "message", "completed_at", "last_activity",
+        )}
+
+
+class ModuleActivityMixin:
+    """Validates that a task's or test's module belongs to the same course."""
+
+    def validate_module(self, value):
+        if value is None:
+            return value
+        course = self.context.get("course") or getattr(self.instance, "course", None)
+        if course is None or value.course_id != course.id:
+            raise serializers.ValidationError("Choose a module from this course.")
+        return value
 
 
 class CourseMaterialSerializer(serializers.ModelSerializer):
@@ -192,7 +215,7 @@ class CourseTestQuestionSerializer(serializers.Serializer):
         return attrs
 
 
-class CourseTestSerializer(serializers.ModelSerializer):
+class CourseTestSerializer(ModuleActivityMixin, serializers.ModelSerializer):
     questions = CourseTestQuestionSerializer(many=True, required=False)
     total_marks = serializers.IntegerField(read_only=True)
     question_count = serializers.SerializerMethodField()
@@ -200,7 +223,7 @@ class CourseTestSerializer(serializers.ModelSerializer):
     class Meta:
         model = CourseTest
         fields = [
-            "id", "title", "test_type", "topic", "instructions", "opens_at", "closes_at",
+            "id", "module", "is_required", "title", "test_type", "topic", "instructions", "opens_at", "closes_at",
             "duration_minutes", "questions", "is_published", "total_marks", "question_count",
             "created_at", "updated_at",
         ]
@@ -251,11 +274,11 @@ class CourseTestSerializer(serializers.ModelSerializer):
         return attrs
 
 
-class CourseTaskSerializer(serializers.ModelSerializer):
+class CourseTaskSerializer(ModuleActivityMixin, serializers.ModelSerializer):
     class Meta:
         model = CourseTask
         fields = [
-            "id", "title", "instructions", "week_number", "due_at", "max_score",
+            "id", "module", "is_required", "title", "instructions", "week_number", "due_at", "max_score",
             "accepts_images", "accepts_videos", "accepts_links", "max_files",
             "allow_late", "is_published", "created_at", "updated_at",
         ]

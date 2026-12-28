@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft, Award, BarChart3, BookOpen, CalendarDays, CircleCheck, Circle, ClipboardList, GraduationCap, LayoutDashboard,
-  ListChecks, MessageSquareQuote, MessagesSquare, Search, X,
+  ListChecks, MessageSquareQuote, MessagesSquare, Search, UsersRound, X,
 } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
 import CourseAccessGate from './CourseAccessGate.jsx'
@@ -12,8 +12,10 @@ import CourseEditor from './CourseEditor.jsx'
 import CourseFeedback from './CourseFeedback.jsx'
 import CourseProgress from './CourseProgress.jsx'
 import CourseSchedule from './CourseSchedule.jsx'
+import CourseSubmissions from './CourseSubmissions.jsx'
 import CourseTasks from './CourseTasks.jsx'
 import CourseTests from './CourseTests.jsx'
+import ModuleActivities from './ModuleActivities.jsx'
 import { EmptyPanel, cohortLabel, courseDates, eligibilityLabel, useCourseData, yearLabel } from './courseUtils.jsx'
 import '../../courses.css'
 import StatusBadge from '../StatusBadge.jsx'
@@ -36,6 +38,7 @@ const LEAD_TABS = [
   ['tests', 'Online tests', ClipboardList],
   ['tasks', 'Tasks', ListChecks],
   ['progress', 'Progress', BarChart3],
+  ['submissions', 'Student progress & submissions', UsersRound],
   ['feedback', 'Feedback', MessageSquareQuote],
   ['certificate', 'Certificates', Award],
 ]
@@ -154,6 +157,8 @@ export default function CourseWorkspace({ courses, isLead, user, onReload, focus
   const access = useCourseData(isLead ? null : '/api/courses/access/')
   const [openId, setOpenId] = useState(null)
   const [tab, setTab] = useState(isLead ? 'overview' : 'details')
+  // The module a student opened from the curriculum; the Tasks tab then shows only its activities.
+  const [moduleFocus, setModuleFocus] = useState(null)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [search, setSearch] = useState('')
@@ -176,6 +181,7 @@ export default function CourseWorkspace({ courses, isLead, user, onReload, focus
       setBusy(false)
     }
     setEditing(false)
+    setModuleFocus(null)
     setTab(isLead ? 'overview' : 'details')
     setOpenId(target.id)
     window.scrollTo?.({ top: 0, behavior: 'smooth' })
@@ -184,10 +190,18 @@ export default function CourseWorkspace({ courses, isLead, user, onReload, focus
   useEffect(() => {
     if (!focusCourseId) return
     setEditing(false)
+    setModuleFocus(null)
     setTab(isLead ? 'overview' : 'details')
     setOpenId(focusCourseId)
     onFocusHandled?.()
   }, [focusCourseId, isLead, onFocusHandled])
+
+  const openModule = useCallback((moduleId) => {
+    setModuleFocus(moduleId)
+    setTab('tasks')
+    notify.clear()
+    window.scrollTo?.({ top: 0, behavior: 'smooth' })
+  }, [notify])
 
   const closeCourse = () => { setOpenId(null); setEditing(false); notify.clear(); onReload?.() }
   const courseChanged = useCallback((updated) => {
@@ -312,7 +326,7 @@ export default function CourseWorkspace({ courses, isLead, user, onReload, focus
           <>
             <nav className="hackathon-workspace-tabs course-tabs" aria-label="Course modules">
               {tabs.map(([key, label, Icon]) => (
-                <button type="button" key={key} className={tab === key ? 'active' : ''} aria-current={tab === key ? 'page' : undefined} onClick={() => { setTab(key); notify.clear() }}>
+                <button type="button" key={key} className={tab === key ? 'active' : ''} aria-current={tab === key ? 'page' : undefined} onClick={() => { setTab(key); setModuleFocus(null); notify.clear() }}>
                   <Icon size={15} /><span>{label}</span>
                 </button>
               ))}
@@ -320,11 +334,14 @@ export default function CourseWorkspace({ courses, isLead, user, onReload, focus
             {alertBox}
             <div className="course-tab-panel" key={`${course.id}-${tab}`}>
               {tab === 'overview' && isLead && <LeadOverview course={course} onJump={setTab} />}
-              {tab === 'details' && <CourseCurriculum {...shared} />}
+              {tab === 'details' && <CourseCurriculum {...shared} onOpenModule={openModule} />}
               {tab === 'schedule' && <CourseSchedule {...shared} />}
               {tab === 'chat' && <CourseChat {...shared} />}
               {tab === 'tests' && <CourseTests {...shared} />}
-              {tab === 'tasks' && <CourseTasks {...shared} />}
+              {tab === 'tasks' && (!isLead && moduleFocus
+                ? <ModuleActivities key={moduleFocus} course={course} moduleId={moduleFocus} notify={notify} onSelectModule={openModule} onBack={() => { setModuleFocus(null); setTab('details') }} />
+                : <CourseTasks {...shared} onOpenModule={openModule} />)}
+              {tab === 'submissions' && isLead && <CourseSubmissions {...shared} />}
               {tab === 'progress' && <CourseProgress {...shared} />}
               {tab === 'feedback' && <CourseFeedback {...shared} />}
               {tab === 'certificate' && <CourseCertificates {...shared} />}

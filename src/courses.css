@@ -540,3 +540,80 @@
   .course-question-actions .portal-primary-button, .course-question-actions .portal-secondary-button { flex: 1 1 100%; }
   .course-bars li { grid-template-columns: 80px minmax(0, 1fr) 28px; }
 }
+
+/* ---- Verified module completion (student curriculum, module activities, Lead tracking) ---- */
+.course-module-card.is-complete { border-color: rgba(22, 140, 131, .28); background: #fff; }
+.course-module-card.is-complete .course-module-number { color: #fff; background: #168c83; }
+.course-module-card { transition: border-color 160ms ease, box-shadow 160ms ease; }
+.course-module-card:hover { border-color: rgba(201, 154, 53, .45); box-shadow: 0 8px 22px rgba(7, 27, 58, .06); }
+.module-progress-row { display: grid; grid-template-columns: auto minmax(120px, 1fr) auto; align-items: center; gap: 14px; }
+.module-progress-counts { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; color: #52627d; font-size: 13px; }
+.module-progress-counts > span { display: inline-flex; align-items: center; gap: 5px; }
+.module-progress-counts svg { color: #9a7424; }
+.module-progress-counts strong { color: #0a1f44; }
+.module-open-button { white-space: nowrap; }
+.module-empty-note { margin: 0; padding: 9px 12px; border: 1px dashed rgba(16, 42, 82, .18); border-radius: 10px; color: #52627d; background: #fbf9f3; font-size: 13px; }
+
+.module-activities-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.module-activities-bar .module-picker { flex: 1 1 260px; }
+.module-picker { display: grid; gap: 5px; color: #52627d; font-size: 12px; font-weight: 700; }
+.module-picker select { min-height: 40px; padding: 0 12px; border: 1px solid rgba(16, 42, 82, .16); border-radius: 10px; color: #0a1f44; background: #fff; font: inherit; font-size: 14px; }
+
+.module-summary { display: grid; gap: 12px; }
+.module-summary-head { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 10px; }
+.module-summary-head h3 { margin: 2px 0 0; }
+.module-summary-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.module-summary-stats > div { display: grid; gap: 3px; padding: 11px 13px; border: 1px solid rgba(16, 42, 82, .1); border-radius: 12px; background: #fffdf7; }
+.module-summary-stats dt { color: #64718a; font-size: 12px; }
+.module-summary-stats dd { margin: 0; color: #0a1f44; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.module-summary-note { display: flex; align-items: center; gap: 7px; margin: 0; color: #52627d; font-size: 13px; }
+.module-summary-note svg { flex: none; color: #9a7424; }
+.module-summary-note.is-done svg { color: #168c83; }
+.module-summary-note.is-warning svg { color: #a97919; }
+.module-summary-copy { margin: 10px 0 0; }
+
+.module-requirements { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.module-requirements li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 10px 13px; border: 1px solid rgba(16, 42, 82, .1); border-left: 3px solid rgba(16, 42, 82, .18); border-radius: 11px; background: #fff; transition: border-color 160ms ease, transform 160ms ease; }
+.module-requirements li:hover { transform: translateX(2px); }
+.module-requirements li.is-done { border-left-color: #168c83; }
+.module-requirement-mark { color: #8794aa; }
+.module-requirements li.is-done .module-requirement-mark { color: #168c83; }
+.module-requirement-copy { display: grid; gap: 2px; min-width: 0; }
+.module-requirement-copy strong { display: inline-flex; align-items: center; gap: 6px; color: #0a1f44; font-size: 14px; }
+.module-requirement-copy strong svg { flex: none; color: #9a7424; }
+.module-requirement-copy small { color: #64718a; font-size: 12px; }
+
+.course-submission-receipt { display: flex; align-items: center; gap: 6px; margin: 0; color: #137a73; font-size: 13px; font-weight: 600; }
+
+.tracking-module-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
+.tracking-module-list button { display: grid; gap: 6px; width: 100%; height: 100%; padding: 12px 14px; border: 1px solid rgba(16, 42, 82, .12); border-radius: 12px; color: #314762; background: #fff; font: inherit; text-align: left; cursor: pointer; transition: border-color 160ms ease, box-shadow 160ms ease; }
+.tracking-module-list button:hover { border-color: rgba(201, 154, 53, .55); }
+.tracking-module-list button.active { border-color: #c99a35; box-shadow: 0 0 0 3px rgba(201, 154, 53, .16); }
+.tracking-module-title { color: #0a1f44; font-size: 14px; font-weight: 700; }
+.tracking-module-list small { color: #64718a; font-size: 12px; }
+.tracking-search { min-width: 220px; }
+.tracking-table td small { display: block; color: #64718a; font-size: 12px; }
+.tracking-table tbody tr { transition: background 140ms ease; }
+.tracking-table tbody tr:hover { background: #fbf8f0; }
+
+.learner-module-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.learner-module-strip li { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid rgba(16, 42, 82, .1); border-radius: 99px; color: #52627d; background: #fffdf7; font-size: 12px; font-weight: 700; }
+.learner-activity-list { margin-top: 14px; }
+.learner-task-record { display: grid; gap: 8px; }
+.learner-task-record .course-subheading { margin: 4px 0 0; }
+
+@media (max-width: 900px) {
+  .module-progress-row { grid-template-columns: 1fr; }
+  .module-open-button { justify-self: start; }
+  .module-summary-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .module-requirements li { grid-template-columns: auto minmax(0, 1fr); }
+  .module-requirements li > .status-badge { grid-column: 2; justify-self: start; }
+  .module-open-button { width: 100%; justify-content: center; }
+  .tracking-search { min-width: 0; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .module-requirements li, .course-module-card, .tracking-module-list button, .tracking-table tbody tr { transition: none; }
+  .module-requirements li:hover { transform: none; }
+}

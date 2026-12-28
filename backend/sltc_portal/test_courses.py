@@ -252,16 +252,17 @@ class CourseCurriculumScheduleTests(CourseModuleTestCase):
         self.assertEqual(self.outsider_client.get(material.data["download_url"]).status_code, 403)
         self.assertTrue(Enrollment.objects.filter(user=self.student, course_id=course["id"]).exists())
 
+        # Modules can no longer be self-marked: with no activities assigned the request is refused.
         done = self.student_client.post("/api/course-modules/{}/completion/".format(first.data["id"]))
-        self.assertEqual(done.status_code, 200)
+        self.assertEqual(done.status_code, 400)
+        self.assertEqual(done.data["status"], "no_activities")
         modules = self.student_client.get("/api/courses/{}/modules/".format(course["id"]))
-        self.assertEqual({item["id"]: item["completed"] for item in modules.data}[first.data["id"]], True)
+        self.assertEqual({item["id"]: item["completed"] for item in modules.data}[first.data["id"]], False)
         progress = self.student_client.get("/api/courses/{}/progress/".format(course["id"]))
-        self.assertEqual((progress.data["modules_completed"], progress.data["modules_total"]), (1, 2))
-        self.assertEqual(progress.data["completion_percent"], 50)
-        self.student_client.delete("/api/course-modules/{}/completion/".format(first.data["id"]))
+        self.assertEqual((progress.data["modules_completed"], progress.data["modules_total"]), (0, 2))
+        self.assertEqual(progress.data["completion_percent"], 0)
         self.assertEqual(
-            self.student_client.get("/api/courses/{}/progress/".format(course["id"])).data["modules_completed"], 0
+            self.student_client.delete("/api/course-modules/{}/completion/".format(first.data["id"])).status_code, 400
         )
 
     def test_timetable_is_hidden_until_published(self):
