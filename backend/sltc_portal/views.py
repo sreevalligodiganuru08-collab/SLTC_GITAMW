@@ -1661,14 +1661,41 @@ def course_certificate_manager(user, certificate):
     return can_manage_course_certificate(user, certificate)
 
 
+def can_view_certificate_record(user, certificate):
+    """Which staff may read a certificate record, using each event's existing management rules.
+
+    Courses: the course's creator, instructor or a superuser. Hackathons: the hackathon's
+    creator (who issues its certificates) or a superuser. Bootcamps: the bootcamp's creator,
+    an attendance administrator (is_attendance_admin) or the Lead who issued it. Certificates
+    with no event: the Lead who issued it or a superuser. Students are handled separately and
+    see only their own published certificates.
+    """
+    if certificate.course_id:
+        return course_certificate_manager(user, certificate)
+    if user.is_superuser:
+        return True
+    if certificate.hackathon_id:
+        return certificate.hackathon.created_by_id == user.id
+    if certificate.bootcamp_id:
+        from .attendance_views import is_attendance_admin
+
+        return (certificate.bootcamp.created_by_id == user.id or is_attendance_admin(user)
+                or certificate.created_by_id == user.id)
+    return certificate.created_by_id == user.id
+
+
+def is_certificate_staff(user):
+    return user.role == User.Role.LEAD or user.is_superuser
+
+
 class CertificateDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_object(self, request, pk):
-        if request.user.role == User.Role.LEAD:
-            certificate = get_object_or_404(Certificate, pk=pk)
-            if certificate.course_id and not course_certificate_manager(request.user, certificate):
-                raise Http404
+        if is_certificate_staff(request.user):
+            certificate = get_object_or_404(Certificate.objects.select_related("hackathon", "bootcamp", "course"), pk=pk)
+            if not can_view_certificate_record(request.user, certificate):
+                raise Http404  # another event's certificate: do not reveal that it exists
             return certificate
         return get_object_or_404(Certificate, pk=pk, recipient=request.user, status=Certificate.Status.PUBLISHED)
 
@@ -1999,14 +2026,9 @@ class CertificateDownloadView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
-        if request.user.role == User.Role.LEAD:
-            certificate = get_object_or_404(Certificate, pk=pk)
-            if certificate.course_id:
-                if not course_certificate_manager(request.user, certificate):
-                    raise Http404
-            elif certificate.hackathon and certificate.hackathon.created_by_id != request.user.id:
-                raise Http404
-            elif not certificate.hackathon and certificate.created_by_id != request.user.id:
+        if is_certificate_staff(request.user):
+            certificate = get_object_or_404(Certificate.objects.select_related("hackathon", "bootcamp", "course", "team"), pk=pk)
+            if not can_view_certificate_record(request.user, certificate):
                 raise Http404
         else:
             certificate = get_object_or_404(
