@@ -755,10 +755,11 @@ class CertificateSerializer(serializers.ModelSerializer):
             "hackathon_id", "bootcamp_id", "team_id", "team_name", "award_position",
             "event_start_date", "event_end_date",
             "created_at", "updated_at", "published_at", "revoked_at", "revoked_reason",
+            "renderer", "template_ref", "template_version",
         ]
         read_only_fields = [
             "id", "certificate_id", "status", "created_at", "updated_at",
-            "published_at", "revoked_at",
+            "published_at", "revoked_at", "renderer", "template_ref", "template_version",
         ]
 
     def get_recipient_user(self, obj):

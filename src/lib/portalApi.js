@@ -89,3 +89,27 @@ export async function portalApi(path, options = {}) {
   return data
 }
 
+
+// Like portalApi, for endpoints that answer with a file (certificate previews and PDFs).
+export async function portalBlob(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase()
+  const safe = ['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)
+  if (!safe && !readCookie('csrftoken')) await ensureCsrfCookie()
+  const headers = new Headers(options.headers || {})
+  if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
+  const csrfToken = readCookie('csrftoken')
+  if (csrfToken && !safe) headers.set('X-CSRFToken', csrfToken)
+  let response
+  try {
+    response = await fetch(path, { ...options, method, headers, credentials: 'include' })
+  } catch {
+    throw new Error('Cannot reach the SLTC server. Check that the backend is running and try again.')
+  }
+  if (!response.ok) {
+    const data = (response.headers.get('content-type') || '').includes('application/json') ? await response.json() : null
+    const error = new Error(getErrorMessage(data, `Request failed (${response.status}).`))
+    error.status = response.status
+    throw error
+  }
+  return response.blob()
+}

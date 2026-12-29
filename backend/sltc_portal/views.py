@@ -32,6 +32,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from .certificate_templates import design_choice
+from .certificate_render import freeze_design
 from .certificate_signatories import attach_signatories, legacy_fields, parse_signatories, pdf_signatories
 from .models import (
     Announcement,
@@ -1365,6 +1367,7 @@ class CertificateListCreateView(APIView):
             if field.name not in (
                 "id", "certificate_id", "status", "created_by", "created_at",
                 "updated_at", "published_at", "revoked_at", "revoked_reason", "recipient",
+                "renderer", "template_ref", "template_version", "template_snapshot", "template",
             )
         }
         base = {key: value for key, value in base.items() if key in allowed}
@@ -1422,6 +1425,9 @@ class CertificateListCreateView(APIView):
         base["second_signatory_designation"] = (
             str(base.get("second_signatory_designation") or "").strip() or "Community Member"
         )
+
+        category = "hackathon" if hackathon is not None else "bootcamp" if bootcamp is not None else None
+        base.update(design_choice(request.data, category))
 
         replace = bool(request.data.get("replace"))
         created = []
@@ -1534,7 +1540,7 @@ class CertificateListCreateView(APIView):
                     certificate=certificate,
                     actor=request.user,
                     action="created",
-                    details={"recipient_name": name, "template": certificate.template},
+                    details={"recipient_name": name, "template": certificate.template, "template_id": certificate.template_ref_id},
                 )
                 created.append(certificate)
         return Response(CertificateSerializer(created, many=True).data, status=status.HTTP_201_CREATED)
@@ -1630,7 +1636,8 @@ class HackathonCertificateBulkPublishView(APIView):
             for certificate in certificates.select_for_update():
                 certificate.status = Certificate.Status.PUBLISHED
                 certificate.published_at = timezone.now()
-                certificate.save(update_fields=["status", "published_at", "updated_at"])
+                frozen = freeze_design(certificate)
+                certificate.save(update_fields=["status", "published_at", "updated_at"] + frozen)
                 CertificateAudit.objects.create(
                     certificate=certificate, actor=request.user, action="published",
                     details={"published_at": certificate.published_at.isoformat(), "bulk": True},
@@ -1648,12 +1655,21 @@ class HackathonCertificateBulkPublishView(APIView):
         return Response({"published": published})
 
 
+def course_certificate_manager(user, certificate):
+    from .course_views import can_manage_course_certificate
+
+    return can_manage_course_certificate(user, certificate)
+
+
 class CertificateDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_object(self, request, pk):
         if request.user.role == User.Role.LEAD:
-            return get_object_or_404(Certificate, pk=pk)
+            certificate = get_object_or_404(Certificate, pk=pk)
+            if certificate.course_id and not course_certificate_manager(request.user, certificate):
+                raise Http404
+            return certificate
         return get_object_or_404(Certificate, pk=pk, recipient=request.user, status=Certificate.Status.PUBLISHED)
 
     def get(self, request, pk):
@@ -1663,9 +1679,13 @@ class CertificateDetailView(APIView):
         if request.user.role != User.Role.LEAD:
             raise ValidationError("Lead access is required to manage certificates.")
         certificate = get_object_or_404(Certificate, pk=pk)
-        if certificate.hackathon and certificate.hackathon.created_by_id != request.user.id:
+        if certificate.course_id:
+            # Course certificates follow the course's rules (creator, instructor or superuser).
+            if not course_certificate_manager(request.user, certificate):
+                raise Http404
+        elif certificate.hackathon and certificate.hackathon.created_by_id != request.user.id:
             raise ValidationError("You are not authorized to manage certificates for this event.")
-        if not certificate.hackathon and certificate.created_by_id != request.user.id:
+        elif not certificate.hackathon and certificate.created_by_id != request.user.id:
             raise ValidationError("You are not authorized to manage this certificate.")
         requested_status = request.data.get("status")
 
@@ -1674,12 +1694,13 @@ class CertificateDetailView(APIView):
                 raise ValidationError({"status": "Revoked certificates cannot be republished."})
             certificate.status = Certificate.Status.PUBLISHED
             certificate.published_at = timezone.now()
-            certificate.save(update_fields=["status", "published_at", "updated_at"])
+            frozen = freeze_design(certificate)
+            certificate.save(update_fields=["status", "published_at", "updated_at"] + frozen)
             CertificateAudit.objects.create(
                 certificate=certificate,
                 actor=request.user,
                 action="published",
-                details={"published_at": certificate.published_at.isoformat()},
+                details={"published_at": certificate.published_at.isoformat(), "template_version": certificate.template_version},
             )
             if certificate.recipient:
                 HackathonNotification.objects.create(
@@ -1773,6 +1794,12 @@ def draw_signatory_row(page, certificate, rows, width, issue_date, kit):
 
 
 def build_general_certificate_pdf(certificate):
+    # Certificates made with the template engine print through it; every older record
+    # (renderer "legacy", and the SimpleNamespace used for HackathonCertificate) keeps the layout below.
+    if getattr(certificate, "renderer", "legacy") == "v2":
+        from .certificate_render import certificate_pdf
+
+        return certificate_pdf(certificate)
     try:
         from io import BytesIO
         from reportlab.lib.colors import HexColor
@@ -1974,9 +2001,12 @@ class CertificateDownloadView(APIView):
     def get(self, request, pk):
         if request.user.role == User.Role.LEAD:
             certificate = get_object_or_404(Certificate, pk=pk)
-            if certificate.hackathon and certificate.hackathon.created_by_id != request.user.id:
+            if certificate.course_id:
+                if not course_certificate_manager(request.user, certificate):
+                    raise Http404
+            elif certificate.hackathon and certificate.hackathon.created_by_id != request.user.id:
                 raise Http404
-            if not certificate.hackathon and certificate.created_by_id != request.user.id:
+            elif not certificate.hackathon and certificate.created_by_id != request.user.id:
                 raise Http404
         else:
             certificate = get_object_or_404(
@@ -1985,9 +2015,21 @@ class CertificateDownloadView(APIView):
                 recipient=request.user,
                 status=Certificate.Status.PUBLISHED,
             )
-        response = HttpResponse(build_general_certificate_pdf(certificate), content_type="application/pdf")
-        response["Content-Disposition"] = 'attachment; filename="{}.pdf"'.format(certificate.certificate_id)
+        return certificate_file_response(certificate, request)
+
+
+def certificate_file_response(certificate, request):
+    """The PDF download, or with ?as=png a picture of that same PDF for on-screen previews."""
+    pdf = build_general_certificate_pdf(certificate)
+    if request.query_params.get("as") == "png":
+        from .certificate_render import pdf_to_png
+
+        response = HttpResponse(pdf_to_png(pdf, 1100), content_type="image/png")
+        response["Cache-Control"] = "private, no-store"
         return response
+    response = HttpResponse(pdf, content_type="application/pdf")
+    response["Content-Disposition"] = 'attachment; filename="{}.pdf"'.format(certificate.certificate_id)
+    return response
 
 
 class CertificateVerificationView(APIView):
@@ -1996,18 +2038,39 @@ class CertificateVerificationView(APIView):
 
     def get(self, request, certificate_id):
         certificate = Certificate.objects.filter(certificate_id=certificate_id).first()
+        if certificate and certificate.status == Certificate.Status.REVOKED:
+            # The course screen tells Leads the revocation reason is shown on this record.
+            return Response({
+                "certificate_id": certificate.certificate_id,
+                "verified": False,
+                "status": "revoked",
+                "revoked_reason": getattr(certificate, "revoked_reason", "") or "",
+                "organization": "Student-Led Tech Community (SLTC)",
+            })
         if not certificate or certificate.status != Certificate.Status.PUBLISHED:
             return Response({
                 "certificate_id": certificate_id,
                 "verified": False,
                 "status": "invalid",
             })
+        if certificate.course_id or certificate.event_category == "Course":
+            event_type = "Course"
+        elif certificate.bootcamp_id:
+            event_type = "Bootcamp"
+        elif certificate.hackathon_id:
+            event_type = "Hackathon"
+        else:
+            event_type = certificate.event_category or "Event"
+        # Public: only what a printed certificate already shows. No internal IDs or contact details.
         return Response({
             "certificate_id": certificate.certificate_id,
             "recipient_name": certificate.recipient_name,
             "certificate_title": certificate.title,
+            "certificate_category": certificate.certificate_type,
             "event_name": certificate.event_name,
-            "issue_date": certificate.issue_date,
+            "event_type": event_type,
+            "award_position": certificate.award_position,
+            "issue_date": certificate.issue_date or timezone.localtime(certificate.published_at or certificate.created_at).date(),
             "organization": "Student-Led Tech Community (SLTC)",
             "verified": True,
             "status": "published",

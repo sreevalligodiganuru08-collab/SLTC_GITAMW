@@ -6,6 +6,7 @@ from .push_views import (
 from .attendance_urls import urlpatterns as attendance_urlpatterns
 from .course_urls import urlpatterns as course_urlpatterns
 
+from . import certificate_templates
 from .views import (
     ActivityView,
     AnalyticsView,
@@ -98,6 +99,23 @@ urlpatterns = [
     path("push/test/", PushTestView.as_view(), name="push-test"),
     path("notifications/", NotificationInboxView.as_view(), name="notification-inbox"),
     path("notifications/read/", NotificationReadAllView.as_view(), name="notification-read-all"),
+    path("certificate-templates/", certificate_templates.TemplateListView.as_view(), name="certificate-templates"),
+    path("certificate-templates/preview/", certificate_templates.DraftPreviewView.as_view(), name="certificate-template-draft-preview"),
+    path("certificate-templates/<int:pk>/", certificate_templates.TemplateDetailView.as_view(), name="certificate-template-detail"),
+    path("certificate-templates/<int:pk>/duplicate/", certificate_templates.TemplateDuplicateView.as_view(), name="certificate-template-duplicate"),
+    path("certificate-templates/<int:pk>/publish/", certificate_templates.TemplateStatusView.as_view(action="publish"), name="certificate-template-publish"),
+    path("certificate-templates/<int:pk>/archive/", certificate_templates.TemplateStatusView.as_view(action="archive"), name="certificate-template-archive"),
+    path("certificate-templates/<int:pk>/restore/", certificate_templates.TemplateStatusView.as_view(action="restore"), name="certificate-template-restore"),
+    path("certificate-templates/<int:pk>/preview.png", certificate_templates.TemplatePreviewView.as_view(), name="certificate-template-preview"),
+    path("certificate-templates/<int:pk>/test.pdf", certificate_templates.TemplateTestPdfView.as_view(), name="certificate-template-test-pdf"),
+    path("certificate-references/", certificate_templates.ReferenceListView.as_view(), name="certificate-references"),
+    path("certificate-references/<int:pk>/file/", certificate_templates.ReferenceFileView.as_view(), name="certificate-reference-file"),
+    path("certificate-references/<int:pk>/preview.png", certificate_templates.ReferencePreviewView.as_view(), name="certificate-reference-preview"),
+    path("certificate-references/<int:pk>/archive/", certificate_templates.ReferenceArchiveView.as_view(), name="certificate-reference-archive"),
+    path("certificate-designs/", certificate_templates.DesignListView.as_view(), name="certificate-designs"),
+    path("certificate-designs/options/", certificate_templates.DesignOptionsView.as_view(), name="certificate-design-options"),
+    path("certificate-designs/preview/", certificate_templates.IssuePreviewView.as_view(), name="certificate-design-preview"),
+    path("certificate-designs/builtin/<slug:key>/preview.png", certificate_templates.BuiltinPreviewView.as_view(), name="certificate-builtin-preview"),
     path("certificate-signature-preview/", CertificateSignaturePreviewView.as_view(), name="certificate-signature-preview"),
     path("certificates/<int:pk>/", CertificateDetailView.as_view(), name="certificate-detail"),
     path("general-certificates/<int:pk>/download/", CertificateDownloadView.as_view(), name="certificate-pdf"),

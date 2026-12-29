@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Award, Download, Maximize2, Minimize2, Search, Send } from 'lucide-react'
 import { portalApi } from '../lib/portalApi.js'
-import { defaultSignatories, previewSignatories, signatoriesPayload, signatoryProblem } from '../lib/certificateSignatories.js'
-import SignatoryPicker, { SignatoryFooter } from './certificates/SignatoryPicker.jsx'
+import { defaultSignatories, signatoriesPayload, signatoryProblem } from '../lib/certificateSignatories.js'
+import SignatoryPicker from './certificates/SignatoryPicker.jsx'
+import DesignPicker, { ServerCertificatePreview, designName, useCertificateDesigns } from './certificates/DesignPicker.jsx'
 
 const types = [
   ['Participation', 'Participation Certificate'],
@@ -18,34 +19,10 @@ const types = [
   ['Custom', 'Custom Certificate'],
 ]
 
-const templates = [
-  ['classic-gold', 'Classic Gold'],
-  ['royal-gold', 'Royal Blue & Gold'],
-  ['modern-navy', 'Premium Navy'],
-  ['minimal', 'Modern Minimal'],
-  ['achievement', 'Academic Excellence'],
-  ['technology', 'Modern Technology'],
-  ['ivory', 'Elegant Ivory'],
-  ['innovation', 'Creative Innovation'],
-]
 
 function localDateValue() {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
-
-function readableDate(value) {
-  if (!value) return 'Not selected'
-  const date = new Date(`${value}T00:00:00`)
-  return Number.isNaN(date.getTime()) ? 'Not selected' : new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(date)
-}
-
-function eventDateLabel(start, end) {
-  const first = readableDate(start)
-  const last = readableDate(end)
-  if (first === 'Not selected') return last === 'Not selected' ? '' : last
-  if (last === 'Not selected' || first === last) return first
-  return `${first} - ${last}`
 }
 
 export default function EventCertificateWorkspace({ hackathon, isLead = true }) {
@@ -57,7 +34,8 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
   const [notice, setNotice] = useState('')
   const [certificateType, setCertificateType] = useState(types[0][1])
   const [certificateHeading, setCertificateHeading] = useState(types[0][1])
-  const [template, setTemplate] = useState(templates[0][0])
+  const [design, setDesign] = useState({ template: 'classic-gold' })
+  const { designs, error: designsError } = useCertificateDesigns('hackathon')
   const [recipientMode, setRecipientMode] = useState('individual')
   const [selectedIds, setSelectedIds] = useState([])
   const [searchText, setSearchText] = useState('')
@@ -154,7 +132,7 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
           description: customMessage || 'is hereby recognized for outstanding participation and contribution.',
           achievement_statement: awardPosition ? `Awarded: ${awardPosition}` : '',
           award_position: awardPosition,
-          template,
+          ...design,
           issue_date: issueDate,
           signatory_name: 'Community Lead',
           signatory_designation: 'Community Lead',
@@ -261,17 +239,30 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
             <button className="portal-primary-button event-certificate-generate" disabled={busy || Boolean(signatureUploading) || !issueDate || selectedIds.length === 0} onClick={generate}>{busy ? 'Generating…' : `Generate ${buildRecipients().length || ''} Certificate${buildRecipients().length === 1 ? '' : 's'}`}</button>
           </div>
           <aside className={`certificate-preview-panel event-certificate-preview-panel${previewFullscreen ? ' is-fullscreen' : ''}`} role={previewFullscreen ? 'dialog' : undefined} aria-modal={previewFullscreen || undefined} aria-label={previewFullscreen ? 'Fullscreen certificate preview' : undefined}>
-            <div className="event-certificate-preview-heading"><div><span className="portal-kicker">LIVE PREVIEW</span><strong>{templates.find(([id]) => id === template)?.[1]}</strong></div><div className="event-certificate-preview-actions"><button type="button" className="portal-secondary-button" onClick={() => setPreviewFullscreen((open) => !open)}><span>{previewFullscreen ? 'Exit full screen' : 'Full screen'}</span>{previewFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button><button type="button" className="portal-secondary-button" onClick={() => { setPreviewFullscreen(false); setTab('templates') }}>Choose template</button></div></div>
-            <CertificatePreview name={previewName} type={certificateHeading || certificateType} event={dashboard.event} template={template} awardPosition={awardPosition} message={customMessage} issueDate={readableDate(issueDate)} teamId={previewTeamId} signatories={previewSignatories(signatories)} />
+            <div className="event-certificate-preview-heading"><div><span className="portal-kicker">LIVE PREVIEW</span><strong>{designName(designs, design)}</strong></div><div className="event-certificate-preview-actions"><button type="button" className="portal-secondary-button" onClick={() => setPreviewFullscreen((open) => !open)}><span>{previewFullscreen ? 'Exit full screen' : 'Full screen'}</span>{previewFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button><button type="button" className="portal-secondary-button" onClick={() => { setPreviewFullscreen(false); setTab('templates') }}>Choose template</button></div></div>
+            <ServerCertificatePreview request={{
+              ...design,
+              recipient_name: previewName,
+              title: certificateHeading.trim() || certificateType,
+              description: customMessage || 'is hereby recognized for outstanding participation and contribution.',
+              event_name: dashboard.event.title,
+              event_category: dashboard.event.theme || 'Hackathon',
+              achievement_statement: awardPosition ? `Awarded: ${awardPosition}` : '',
+              start_date: String(dashboard.event.start_date || '').slice(0, 10),
+              end_date: String(dashboard.event.end_date || '').slice(0, 10),
+              issue_date: issueDate,
+              team_id: previewTeamId || '',
+              signatories: signatoriesPayload(signatories),
+            }} />
             <p className="event-certificate-preview-note">A unique certificate ID is assigned when you generate certificates. The preview displays your selected issue date.</p>
           </aside>
         </section>
       )}
 
       {tab === 'templates' && (
-        <section className="event-certificate-template-grid">{templates.map(([id, name]) => (
-          <button key={id} className={template === id ? 'selected' : ''} onClick={() => { setTemplate(id); setTab('generate') }}><div className={`certificate-template-mini certificate-${id}`}><img src="/assets/sltc-primary-logo.png" alt="" /><b>{name}</b><span>Student Name</span></div><strong>{name}</strong></button>
-        ))}</section>
+        <section className="event-certificate-design-tab">
+          <DesignPicker designs={designs} error={designsError} value={design} onChange={(next) => { setDesign(next); setTab('generate') }} />
+        </section>
       )}
 
       {(tab === 'generated' || tab === 'published') && (
@@ -279,39 +270,12 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
           {tab === 'generated' && certificates.filter((row) => row.status === 'draft').length > 0 && <div className="event-certificate-bulk"><button className="portal-primary-button" onClick={() => publish(certificates.filter((row) => row.status === 'draft').map((row) => row.id))}><Send size={15} /> Publish selected drafts</button></div>}
           <table className="certificate-table"><thead><tr><th>Recipient</th><th>Certificate ID</th><th>Type</th><th>Team</th><th>Template</th><th>Issue date</th><th>Status</th><th>Actions</th></tr></thead><tbody>
             {visibleCertificates.map((row) => (
-              <tr key={row.id}><td>{row.recipient_name}</td><td>{row.certificate_id}</td><td>{row.certificate_type}</td><td>{row.team_name || '—'}</td><td>{templates.find(([id]) => id === row.template)?.[1] || row.template}</td><td>{row.issue_date || '—'}</td><td><span className={`certificate-status ${row.status}`}>{row.status}</span></td><td><div className="certificate-row-actions"><a href={`/api/general-certificates/${row.id}/download/`} title="Download"><Download size={15} /></a>{row.status === 'draft' && <button title="Publish" onClick={() => publish([row.id])}><Send size={15} /></button>}</div></td></tr>
+              <tr key={row.id}><td>{row.recipient_name}</td><td>{row.certificate_id}</td><td>{row.certificate_type}</td><td>{row.team_name || '—'}</td><td>{designs.builtins.find((item) => item.key === row.template)?.name || row.template}</td><td>{row.issue_date || '—'}</td><td><span className={`certificate-status ${row.status}`}>{row.status}</span></td><td><div className="certificate-row-actions"><a href={`/api/general-certificates/${row.id}/download/`} title="Download"><Download size={15} /></a>{row.status === 'draft' && <button title="Publish" onClick={() => publish([row.id])}><Send size={15} /></button>}</div></td></tr>
             ))}
           </tbody></table>
           {visibleCertificates.length === 0 && <div className="certificate-empty small"><Award size={24} /><h3>{tab === 'published' ? 'No published certificates yet' : 'No generated certificates yet'}</h3></div>}
         </section>
       )}
-    </div>
-  )
-}
-
-function CertificatePreview({ name, type, event, template, awardPosition, message, issueDate, teamId, signatories = [] }) {
-  const certificateMessage = message?.trim().replace(/[.!?]+$/, '') || 'is hereby recognized for outstanding participation and contribution'
-  const dates = eventDateLabel(event.start_date, event.end_date)
-  return (
-    <div className={`certificate-sheet certificate-${template}`}>
-      <div className="certificate-border" />
-      <div className="certificate-content">
-        <div className="certificate-header">
-          <img src="/assets/sltc-primary-logo.png" alt="SLTC" className="certificate-logo" />
-          <p className="certificate-org">STUDENT-LED TECH COMMUNITY</p>
-          <p className="certificate-college">Gounthami Institute of Technology and Management for Women ( Autonomous )</p>
-          <div className="certificate-separator"><span /></div>
-        </div>
-        <div className="certificate-main">
-          <h2>{type}</h2>
-          <p className="certificate-presented">This certificate is proudly presented to</p>
-          <h3 className="certificate-recipient">{name}</h3>
-          <p className="certificate-description">{certificateMessage} in {event.title}.</p>
-          {awardPosition && <p className="certificate-achievement">Awarded: {awardPosition}</p>}
-          {dates && <p className="certificate-event-date">Event dates: {dates}</p>}
-        </div>
-        <SignatoryFooter rows={signatories} idLine={[teamId && `Team ID: ${teamId}`, 'Certificate ID assigned on generation', `Issue date: ${issueDate || 'Not selected'}`].filter(Boolean).join('  ·  ')} />
-      </div>
     </div>
   )
 }

@@ -53,6 +53,9 @@ RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
 RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "")
 RAZORPAY_API_BASE = "https://api.razorpay.com/v1"
 FRONTEND_BASE_URL = os.environ.get("FRONTEND_BASE_URL", "http://127.0.0.1:5173").rstrip("/")
+# Public address of the site (e.g. https://sltc.example.edu), used for the verification QR code
+# printed on certificates. Left empty, certificates print their ID without a QR code.
+SITE_URL = os.environ.get("SITE_URL", "").strip().rstrip("/")
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND") or (
     "django.core.mail.backends.console.EmailBackend" if DEBUG else "django.core.mail.backends.smtp.EmailBackend"
 )

@@ -25,6 +25,7 @@ import TeamSection from './components/TeamSection.jsx'
 import LoginModal, { PasswordResetPage } from './components/LoginModal.jsx'
 
 const PortalDashboard = lazy(() => import('./components/PortalDashboard.jsx'))
+const VerifyCertificatePage = lazy(() => import('./components/certificates/VerifyCertificatePage.jsx'))
 const HeroScene3D = lazy(() => import('./components/scenes/HeroScene3D.jsx'))
 const AboutScene3D = lazy(() => import('./components/scenes/AboutScene3D.jsx'))
 const ActivitiesScene3D = lazy(() => import('./components/scenes/ActivitiesScene3D.jsx'))
@@ -55,6 +56,14 @@ export default function App() {
     return <Navigate to="/portal" replace />
   }
   if (location.pathname === '/reset-password') return <PasswordResetPage />
+  const verifyMatch = location.pathname.match(/^\/verify-certificate\/([^/]+)\/?$/)
+  if (verifyMatch) {
+    return (
+      <Suspense fallback={null}>
+        <VerifyCertificatePage certificateId={decodeURIComponent(verifyMatch[1])} />
+      </Suspense>
+    )
+  }
   if (location.pathname.startsWith('/portal')) {
     return (
       <Suspense fallback={<main className="portal-loading"><span className="portal-loader" /><p>Opening your SLTC portal…</p></main>}>

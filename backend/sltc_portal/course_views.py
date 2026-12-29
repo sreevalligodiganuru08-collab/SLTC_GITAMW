@@ -24,7 +24,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
+from .certificate_render import freeze_design
 from .certificate_signatories import COURSE_ROLES, attach_signatories, legacy_fields, parse_signatories
+from .certificate_templates import design_choice
 from .academics import COURSE_BRANCHES, COURSE_YEARS, has_academic_profile
 from .course_models import (
     CourseChatMessage,
@@ -57,7 +59,7 @@ from .curriculum_import import CurriculumReadError, extract_curriculum
 from .models import Certificate, CertificateAudit, Course, Enrollment, HackathonFeedbackResponse, User
 from .permissions import IsLead
 from .serializers import EnrollmentSerializer, EnrollmentUpdateSerializer
-from .views import CERTIFICATE_COLLEGE_NAME, build_general_certificate_pdf, reopen_course_completion
+from .views import CERTIFICATE_COLLEGE_NAME, certificate_file_response, reopen_course_completion
 
 MB = 1024 * 1024
 TEST_SUBMIT_GRACE = timedelta(seconds=30)
@@ -113,7 +115,20 @@ def can_manage_course(user, course):
 def require_course_manager(user, course):
     require_lead(user)
     if not can_manage_course(user, course):
-        raise PermissionDenied("Only this course's creator or instructor can see its student submissions.")
+        raise PermissionDenied("Only this course's creator or instructor can manage its students and certificates.")
+
+
+def can_manage_course_certificate(user, certificate):
+    """Course certificates follow the course's own rules: its creator, its instructor or a superuser."""
+    return bool(certificate.course_id) and can_manage_course(user, certificate.course)
+
+
+def managed_course_certificate(request, pk):
+    require_lead(request.user)
+    certificate = get_object_or_404(Certificate.objects.select_related("course"), pk=pk, course__isnull=False)
+    if not can_manage_course_certificate(request.user, certificate):
+        raise Http404  # another Lead's course: do not reveal that the certificate exists
+    return certificate
 
 
 def require_student(user):
@@ -1918,10 +1933,11 @@ def course_mode(course):
 def publish_certificate(certificate, actor):
     certificate.status = Certificate.Status.PUBLISHED
     certificate.published_at = timezone.now()
-    certificate.save(update_fields=["status", "published_at", "updated_at"])
+    frozen = freeze_design(certificate)
+    certificate.save(update_fields=["status", "published_at", "updated_at"] + frozen)
     CertificateAudit.objects.create(
         certificate=certificate, actor=actor, action="published",
-        details={"published_at": certificate.published_at.isoformat(), "source": "course"},
+        details={"published_at": certificate.published_at.isoformat(), "source": "course", "template_version": certificate.template_version},
     )
 
 
@@ -1929,13 +1945,16 @@ class CourseCertificateListView(APIView):
     def get(self, request, pk):
         course = load_course(request, pk, start=True)
         certificates = Certificate.objects.filter(course=course).order_by("recipient_name")
-        if not is_lead(request.user):
+        if is_lead(request.user):
+            require_course_manager(request.user, course)
+        else:
             certificates = certificates.filter(recipient=request.user, status=Certificate.Status.PUBLISHED)
         return Response([course_certificate_payload(certificate) for certificate in certificates])
 
     def post(self, request, pk):
         require_lead(request.user)
         course = get_object_or_404(Course.objects.select_related("instructor"), pk=pk)
+        require_course_manager(request.user, course)
         user_ids = request.data.get("user_ids")
         if not isinstance(user_ids, list) or not user_ids:
             raise ValidationError({"user_ids": "Select at least one learner."})
@@ -1971,6 +1990,7 @@ class CourseCertificateListView(APIView):
             second_designation = chosen["second_signatory_designation"]
         publish = bool(request.data.get("publish"))
         mode = course_mode(course)
+        design = design_choice(request.data, "course")
 
         existing = set(
             Certificate.objects.filter(course=course, recipient__in=learners)
@@ -1998,7 +2018,6 @@ class CourseCertificateListView(APIView):
                     completion_date=course.ends_on or issue_date,
                     issue_date=issue_date,
                     event_mode=mode,
-                    template="classic-gold",
                     title="Certificate of Completion",
                     description="has successfully completed the course requirements",
                     achievement_statement=achievement,
@@ -2008,6 +2027,7 @@ class CourseCertificateListView(APIView):
                     second_signatory_designation=second_designation,
                     course=course,
                     status=Certificate.Status.DRAFT,
+                    **design,
                     created_by=request.user,
                 )
                 if signatories:
@@ -2031,8 +2051,7 @@ class CourseCertificateListView(APIView):
 
 class CourseCertificateDetailView(APIView):
     def patch(self, request, pk):
-        require_lead(request.user)
-        certificate = get_object_or_404(Certificate, pk=pk, course__isnull=False)
+        certificate = managed_course_certificate(request, pk)
         requested = request.data.get("status")
         if requested == Certificate.Status.PUBLISHED:
             if certificate.status != Certificate.Status.DRAFT:
@@ -2055,8 +2074,7 @@ class CourseCertificateDetailView(APIView):
         return Response(course_certificate_payload(certificate))
 
     def delete(self, request, pk):
-        require_lead(request.user)
-        certificate = get_object_or_404(Certificate, pk=pk, course__isnull=False)
+        certificate = managed_course_certificate(request, pk)
         if certificate.status != Certificate.Status.DRAFT:
             raise ValidationError({"detail": "Only draft certificates can be deleted. Revoke a published certificate instead."})
         with transaction.atomic():
@@ -2068,12 +2086,10 @@ class CourseCertificateDetailView(APIView):
 class CourseCertificateDownloadView(APIView):
     def get(self, request, pk):
         if is_lead(request.user):
-            certificate = get_object_or_404(Certificate, pk=pk, course__isnull=False)
+            certificate = managed_course_certificate(request, pk)
         else:
             certificate = get_object_or_404(
                 Certificate, pk=pk, course__isnull=False,
                 recipient=request.user, status=Certificate.Status.PUBLISHED,
             )
-        response = HttpResponse(build_general_certificate_pdf(certificate), content_type="application/pdf")
-        response["Content-Disposition"] = 'attachment; filename="{}.pdf"'.format(certificate.certificate_id)
-        return response
+        return certificate_file_response(certificate, request)

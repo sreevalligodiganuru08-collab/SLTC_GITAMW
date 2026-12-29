@@ -3,6 +3,7 @@ import { Award, CircleCheck, Circle, Download, Trash2 } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
 import { COURSE_SIGNATORY_ROLES, defaultSignatories, signatoriesPayload, signatoryProblem } from '../../lib/certificateSignatories.js'
 import SignatoryPicker from '../certificates/SignatoryPicker.jsx'
+import DesignPicker, { ServerCertificatePreview, useCertificateDesigns } from '../certificates/DesignPicker.jsx'
 import StatusBadge from '../StatusBadge.jsx'
 import { EmptyPanel, ProgressBar, cohortLabel, dayLabel, jsonBody, percentLabel, useCourseAction, useCourseData } from './courseUtils.jsx'
 
@@ -80,6 +81,8 @@ function LeadCertificates({ course, notify }) {
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }))
   const [signatories, setSignatories] = useState(() => defaultSignatories(COURSE_SIGNATORY_ROLES, { course_instructor: course.instructor_detail?.full_name || '' }))
   const [signatureUploading, setSignatureUploading] = useState(false)
+  const [design, setDesign] = useState({ template: 'classic-gold' })
+  const { designs, error: designsError } = useCertificateDesigns('course')
 
   const activeByStudent = useMemo(() => {
     const map = {}
@@ -104,7 +107,7 @@ function LeadCertificates({ course, notify }) {
     if (signatureProblem) { notify.error(signatureProblem); return }
     const action = form.publish ? 'generate and issue' : 'generate draft'
     if (!window.confirm(`${action[0].toUpperCase()}${action.slice(1)} certificates for ${selected.length} learner${selected.length === 1 ? '' : 's'}? They will also be marked as completed.`)) return
-    const result = await run(() => portalApi(`/api/courses/${course.id}/certificates/`, { method: 'POST', ...jsonBody({ ...form, user_ids: selected, signatories: signatoriesPayload(signatories) }) }))
+    const result = await run(() => portalApi(`/api/courses/${course.id}/certificates/`, { method: 'POST', ...jsonBody({ ...form, ...design, user_ids: selected, signatories: signatoriesPayload(signatories) }) }))
     if (!result.ok) return
     const { created, skipped } = result.result
     notify.success(`${created.length} certificate${created.length === 1 ? '' : 's'} ${form.publish ? 'issued' : 'created as drafts'}.${skipped.length ? ` Skipped ${skipped.join(', ')} (already has one).` : ''}`)
@@ -132,7 +135,7 @@ function LeadCertificates({ course, notify }) {
     <div className="course-panel-stack">
       <form className="course-section" onSubmit={generate}>
         <div className="course-section-heading">
-          <div><span className="portal-kicker">GENERATE CERTIFICATES</span><h3>Course completion certificates</h3><p>Select learners, check the details, and issue. Certificates use the SLTC certificate design and appear in each student's My Certificates.</p></div>
+          <div><span className="portal-kicker">GENERATE CERTIFICATES</span><h3>Course completion certificates</h3><p>Select learners, check the details, and issue. Choose a design below; certificates appear in each student's My Certificates.</p></div>
         </div>
         {learners.length === 0 ? <EmptyPanel icon={Award} title="No eligible learners" detail="Learners appear here once students in the assigned branches and years confirm their details." /> : (
           <>
@@ -170,6 +173,25 @@ function LeadCertificates({ course, notify }) {
             <div className="course-certificate-customize">
               <span className="portal-kicker">CUSTOMIZE CERTIFICATE</span>
               <SignatoryPicker value={signatories} onChange={setSignatories} roles={COURSE_SIGNATORY_ROLES} onUploadingChange={setSignatureUploading} />
+            </div>
+            <div className="course-certificate-design">
+              <DesignPicker designs={designs} error={designsError} value={design} onChange={setDesign} />
+              <ServerCertificatePreview
+                note="Preview with the first selected learner. The certificate ID is assigned when you generate."
+                request={{
+                  ...design,
+                  recipient_name: learners.find((row) => row.student.id === selected[0])?.student.full_name || 'Student Name',
+                  title: 'Certificate of Completion',
+                  description: 'has successfully completed the course requirements',
+                  event_name: course.title,
+                  event_category: 'Course',
+                  achievement_statement: form.achievement_statement,
+                  start_date: course.starts_on || '',
+                  end_date: course.ends_on || form.issue_date,
+                  issue_date: form.issue_date,
+                  signatories: signatoriesPayload(signatories),
+                }}
+              />
             </div>
             <div className="course-generate-bar">
               <label className="course-check"><input type="checkbox" checked={form.publish} onChange={(event) => update('publish', event.target.checked)} /> Issue immediately (students can download right away)</label>

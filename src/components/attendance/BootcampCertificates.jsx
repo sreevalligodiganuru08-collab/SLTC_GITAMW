@@ -3,6 +3,12 @@ import { portalApi } from '../../lib/portalApi.js'
 import CertificateWorkspace from '../CertificateWorkspace.jsx'
 import StatusBadge from '../StatusBadge.jsx'
 
+function localDay(value) {
+  if (!value) return ''
+  const day = new Date(value)
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+}
+
 // Bootcamp certificates: who is eligible from verified attendance (and why not), the
 // lead's attendance rule, and the certificate studio limited to eligible students.
 export default function BootcampCertificates({ bootcamp, onChanged }) {
@@ -113,7 +119,7 @@ export default function BootcampCertificates({ bootcamp, onChanged }) {
           students={students}
           initialCertificates={certificates}
           onReload={() => { load(); onChanged?.() }}
-          eventScope={{ payload: { bootcamp_id: bootcamp.id }, query: `?bootcamp=${bootcamp.id}`, eventName: bootcamp.title, lockRecipients: true }}
+          eventScope={{ payload: { bootcamp_id: bootcamp.id }, query: `?bootcamp=${bootcamp.id}`, eventName: bootcamp.title, startDate: localDay(bootcamp.starts_at), endDate: localDay(bootcamp.ends_at), lockRecipients: true }}
         />
       ) : <div className="portal-empty"><strong>Certificates are turned off for this bootcamp</strong><p>Enable “Certificate available” in the bootcamp details to issue certificates.</p></div>}
     </div>

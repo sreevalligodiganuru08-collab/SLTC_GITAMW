@@ -805,6 +805,15 @@ class Certificate(models.Model):
     published_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
     revoked_reason = models.TextField(blank=True)
+    # Template engine (see certificate_render.py). Rows made before it existed keep
+    # renderer="legacy" and print exactly as they always have.
+    renderer = models.CharField(max_length=12, default="legacy")
+    template_ref = models.ForeignKey(
+        "CertificateTemplate", on_delete=models.PROTECT, null=True, blank=True, related_name="certificates",
+    )
+    template_version = models.PositiveIntegerField(null=True, blank=True)
+    # The resolved design, frozen when the certificate is published; never edited afterwards.
+    template_snapshot = JSONTextField(default=dict, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -857,6 +866,73 @@ class CertificateAudit(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class CertificateReferenceDesign(models.Model):
+    """A Lead-uploaded certificate design (PDF, PNG or JPEG), kept byte-for-byte as uploaded.
+
+    Never deleted while in use: "remove" archives it, so published certificates that froze it
+    in their template snapshot can still be printed.
+    """
+
+    class Kind(models.TextChoices):
+        PDF = "pdf", "PDF"
+        IMAGE = "image", "Image"
+
+    name = models.CharField(max_length=160)
+    file = models.FileField(upload_to="certificates/references/")
+    original_name = models.CharField(max_length=255)
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    content_type = models.CharField(max_length=60)
+    size_bytes = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    width_pt = models.FloatField()
+    height_pt = models.FloatField()
+    is_archived = models.BooleanField(default=False)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="certificate_references")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def orientation(self):
+        return "portrait" if self.height_pt > self.width_pt else "landscape"
+
+
+class CertificateTemplate(models.Model):
+    """A reusable certificate design shared by courses, bootcamps and hackathons."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+        ARCHIVED = "archived", "Archived"
+
+    name = models.CharField(max_length=120)
+    description = models.CharField(max_length=300, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT, db_index=True)
+    # Which issuing screens offer it: any of "course", "bootcamp", "hackathon".
+    categories = JSONTextField(default=list, blank=True)
+    # Layout, colours, fonts, borders and field positions; see certificate_render.normalize_design.
+    design = JSONTextField(default=dict, blank=True)
+    reference = models.ForeignKey(
+        CertificateReferenceDesign, on_delete=models.PROTECT, null=True, blank=True, related_name="templates",
+    )
+    version = models.PositiveIntegerField(default=1)
+    duplicated_from = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="copies")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="certificate_templates")
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return "{} (v{})".format(self.name, self.version)
 
 
 class MentoringSession(ManagedContent):

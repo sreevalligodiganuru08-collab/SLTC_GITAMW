@@ -36,6 +36,7 @@ import { PushPrompt, PushToasts } from './notifications/PushCenter.jsx'
 import { NotificationBell } from './notifications/NotificationBell.jsx'
 import HackathonCountdowns from './HackathonCountdowns.jsx'
 import StatusBadge from './StatusBadge.jsx'
+import CertificateTemplates from './certificates/CertificateTemplates.jsx'
 
 const studentNavigation = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, intro: 'Your learning, activities and community updates.' },
@@ -56,6 +57,7 @@ const leadNavigation = [
   { id: 'mentoring', label: 'Mentoring & Training', icon: UsersRound, intro: 'Schedule mentoring and training sessions.' },
   { id: 'students', label: 'Students', icon: UsersRound, intro: 'Student registrations and participation across activities.' },
   { id: 'announcements', label: 'Announcements', icon: Megaphone, intro: 'Updates you publish to every student.' },
+  { id: 'certificate-templates', label: 'Certificate Templates', icon: Award, intro: 'One library of certificate designs for courses, bootcamps and hackathons.' },
   { id: 'analytics', label: 'Analytics', icon: Target, intro: 'Registrations, participation and evaluation trends.' },
   { id: 'profile', label: 'My Profile', icon: Settings2, intro: '' },
 ]
@@ -1264,6 +1266,9 @@ export default function PortalDashboard() {
       case 'mentoring': return renderMentoring(isLead)
       case 'students': return renderStudents()
       case 'announcements': return renderAnnouncements(isLead)
+      case 'certificate-templates': return isLead ? (
+        <CertificateTemplates notify={(message, kind) => { if (kind === 'error') { setNotice(''); setError(message) } else { setError(''); setNotice(message) } }} />
+      ) : null
       case 'analytics': return (
         <>
           <div className="portal-metric-grid portal-metric-grid-wide">
