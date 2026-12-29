@@ -32,7 +32,7 @@ function PhaseBand({ phase, inline = false }) {
   // detail, so status colour stays on the badge rather than painting the card.
   if (inline) return <span className="hackathon-phase-inline"><PhaseTag phase={phase} />{phase.detail && <small>{phase.detail}</small>}</span>
   const Icon = PHASE_ICONS[phase.key] || Hourglass
-  return <div className={`hackathon-phase-band phase-${phase.key}${phase.key === 'completed' ? ' hackathon-completed-band' : ''}`}><Icon size={15} /><strong>{PHASE_TITLES[phase.key]}</strong>{phase.detail && <span>{phase.detail}</span>}</div>
+  return <div className={`hackathon-phase-band phase-${phase.key}${phase.key === 'completed' ? ' hackathon-completed-band' : ''}`}><Icon size={15} />{phase.detail ? <span>{phase.detail}</span> : <strong>{PHASE_TITLES[phase.key]}</strong>}</div>
 }
 
 // The tag on a hackathon poster names the same phase as its band, in the same colour.
@@ -501,8 +501,9 @@ export default function HackathonWorkspace({
               const phase = hackathonPhase(item)
               const registered = myRegistrations.some((entry) => entry.hackathon.id === item.id)
               const registrationClosed = item.registration_deadline && new Date(item.registration_deadline) < new Date()
-              let participation = registered ? 'Registered — participation active' : 'Registration available'
-              if (completed) participation = registered ? 'Participated · event completed' : 'Registration closed · event completed'
+              // Only the student's own standing: the poster badge already shows the event's phase.
+              let participation = registered ? 'Registered — participation active' : ''
+              if (completed) participation = registered ? 'Participated' : ''
               else if (!registered && registrationClosed) participation = 'Registration closed'
               return (
               <article className={`hackathon-listing-card phase-${phase.key}${completed ? ' is-completed' : ''}`} key={item.id}>
@@ -519,7 +520,7 @@ export default function HackathonWorkspace({
                     {item.registration_deadline && <span><strong>Registration closes</strong>{dateLabel(item.registration_deadline)}</span>}
                   </div>
                   {item.domains?.length > 0 && <div className="hackathon-listing-domains"><strong>Available domains</strong><div>{item.domains.map((domain) => <span key={domain.id}>{domain.name}</span>)}</div></div>}
-                  <span className={`hackathon-registration-status${completed ? ' is-completed' : ''}`}>{participation}</span>
+                  {participation && <span className={`hackathon-registration-status${completed ? ' is-completed' : ''}`}>{participation}</span>}
                   {completed && registered ? (
                     // A finished event: show the team, its scores and rounds rather than "continue".
                     <button type="button" className="portal-primary-button" onClick={() => { setSelectedId(item.id); setDetailId(null); setTab('teams') }}>
@@ -540,12 +541,18 @@ export default function HackathonWorkspace({
     )
   }
 
+  // A Lead inside one hackathon's workspace works on that event only, so the picker is hidden there.
+  const scoped = isLead && leadDashboardOpen
+  const eventPicker = (label = 'Choose hackathon') => scoped ? null : (
+    <select className="hackathon-filter" value={selectedId || ''} onChange={(event) => setSelectedId(event.target.value)} aria-label={label}>
+      {hackathons.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+    </select>
+  )
+
   const renderTeams = () => (
     <div className="hackathon-workspace-panel">
-      <div className="hackathon-workspace-heading"><div><span className="portal-kicker">TEAM SPACE</span><h3>{selected ? selected.title : 'Select a hackathon'}</h3>{selected && <PhaseBand phase={hackathonPhase(selected)} inline />}</div>
-        <select className="hackathon-filter" value={selectedId || ''} onChange={(event) => setSelectedId(event.target.value)} aria-label="Choose hackathon">
-          {hackathons.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-        </select>
+      <div className="hackathon-workspace-heading"><div><span className="portal-kicker">TEAM SPACE</span>{scoped ? <h3>Teams</h3> : <><h3>{selected ? selected.title : 'Select a hackathon'}</h3>{selected && <PhaseBand phase={hackathonPhase(selected)} inline />}</>}</div>
+        {eventPicker('Choose hackathon')}
       </div>
       {!isLead && !currentRegistration && selected?.allow_teams && !selectedRegistrationClosed && (
         <div className="hackathon-join-panel"><UsersRound size={20} /><div><strong>Join an existing team</strong><span>Ask the team lead for a current invite code.</span></div>
@@ -812,7 +819,7 @@ export default function HackathonWorkspace({
 
     return (
       <div className="hackathon-workspace-panel">
-        <div className="hackathon-workspace-heading"><div><span className="portal-kicker">ROUND MANAGEMENT</span><h3>{selected?.title}</h3></div></div>
+        <div className="hackathon-workspace-heading"><div><span className="portal-kicker">ROUND MANAGEMENT</span><h3>Rounds &amp; submissions</h3></div></div>
         <section className="lead-round-publish-panel">
           <div>
             <strong>{selected?.results_published ? 'Results published' : `Evaluated submissions · ${evaluatedCount} of ${submissions.length}`}</strong>
@@ -856,7 +863,7 @@ export default function HackathonWorkspace({
 
   const renderProblems = () => (
     <div className="hackathon-workspace-panel">
-      <div className="hackathon-workspace-heading"><div><span className="portal-kicker">CHALLENGE BRIEFS</span><h3>Problem statements</h3></div><select className="hackathon-filter" value={selectedId || ''} onChange={(event) => setSelectedId(event.target.value)}>{hackathons.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></div>
+      <div className="hackathon-workspace-heading"><div><span className="portal-kicker">CHALLENGE BRIEFS</span><h3>Problem statements</h3></div>{eventPicker()}</div>
       {isLead && selected && <form className="hackathon-problem-form" onSubmit={createProblem}>
         <strong><Plus size={16} /> {editingProblemId ? 'Edit problem statement' : 'Add a problem statement'}</strong>
         <div className="hackathon-form-grid">
@@ -890,13 +897,13 @@ export default function HackathonWorkspace({
   )
 
   const renderLeaderboard = () => (
-    <div className="hackathon-workspace-panel"><div className="hackathon-workspace-heading"><div><span className="portal-kicker">PUBLISHED RESULTS</span><h3>Leaderboard</h3></div><select className="hackathon-filter" value={selectedId || ''} onChange={(event) => setSelectedId(event.target.value)}>{hackathons.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></div>
+    <div className="hackathon-workspace-panel"><div className="hackathon-workspace-heading"><div><span className="portal-kicker">PUBLISHED RESULTS</span><h3>Leaderboard</h3></div>{eventPicker()}</div>
       {!selected?.results_published ? <div className="portal-empty"><Flag size={20} /><strong>Results are not published yet</strong><p>Scores and ranks appear here after an SLTC lead publishes the results.</p></div> : leaderboard?.results?.length ? <div className="hackathon-leaderboard"><div className="hackathon-leaderboard-row header"><span>Rank</span><span>Team</span><span>Round scores</span><span>Total</span></div>{leaderboard.results.map((row) => <div className="hackathon-leaderboard-row" key={`${row.rank}-${row.team_name}`}><strong>#{row.rank}</strong><strong>{row.team_name}</strong><span>{Object.entries(row.round_scores).map(([round, score]) => `${round}: ${score}`).join(' · ') || 'Awaiting evaluation'}</span><strong>{row.total_score}</strong></div>)}</div> : <div className="portal-empty"><strong>No scored submissions yet</strong><p>The published results are available, but no scores have been entered.</p></div>}
     </div>
   )
 
   const renderCertificates = () => (
-    <div className="hackathon-workspace-panel"><div className="hackathon-workspace-heading"><div><span className="portal-kicker">ACHIEVEMENTS</span><h3>Certificates</h3></div><select className="hackathon-filter" value={selectedId || ''} onChange={(event) => setSelectedId(event.target.value)}>{hackathons.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></div>
+    <div className="hackathon-workspace-panel"><div className="hackathon-workspace-heading"><div><span className="portal-kicker">ACHIEVEMENTS</span><h3>Certificates</h3></div>{eventPicker()}</div>
       {isLead && selected
         ? <EventCertificateWorkspace hackathon={selected} isLead />
         : certificates.length ? <div className="hackathon-certificate-list">{certificates.map((certificate) => <article key={certificate.certificate_id}><FileText size={19} /><div><strong>{certificate.category}</strong><span>{certificate.hackathon} · {certificate.team_name || 'Individual participant'}</span><small>{certificate.certificate_id}</small></div><a href={certificate.download_url || `/api/certificates/${certificate.id}/download/`} className="portal-secondary-button"><Download size={14} /> PDF</a></article>)}</div> : <div className="portal-empty"><strong>No certificates issued</strong><p>Published certificates for this event appear here and in My Certificates.</p></div>}
@@ -910,10 +917,8 @@ export default function HackathonWorkspace({
     const basePath = `/api/hackathons/${selected.id}/feedback/`
     return <div className="hackathon-workspace-panel">
       <div className="hackathon-workspace-heading">
-        <div><span className="portal-kicker">{isLead ? 'EVENT FEEDBACK' : 'HACKATHON FEEDBACK'}</span><h3>{selected.title}</h3></div>
-        <select className="hackathon-filter" value={selectedId || ''} onChange={(event) => setSelectedId(event.target.value)} aria-label="Select hackathon for feedback">
-          {hackathons.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-        </select>
+        <div><span className="portal-kicker">{isLead ? 'EVENT FEEDBACK' : 'HACKATHON FEEDBACK'}</span><h3>{scoped ? 'Feedback' : selected.title}</h3></div>
+        {eventPicker('Select hackathon for feedback')}
       </div>
       {isLead
         ? <FeedbackManager key={selected.id} basePath={basePath} eventTitle={selected.title} participantsLabel="Confirmed participants" exportName={`hackathon-${selected.id}-feedback.csv`} />
@@ -958,7 +963,6 @@ export default function HackathonWorkspace({
                 <div className="hackathon-management-title">
                   <span className="portal-kicker">HACKATHON MANAGEMENT</span>
                   <h2>{selected.title}</h2>
-                  <StatusBadge status={selected.is_published ? eventStatus(selected) : 'unpublished'} />
                   <PhaseBand phase={hackathonPhase(selected)} inline />
                   {(selected.short_description || selected.description) && <p>{selected.short_description || selected.description}</p>}
                 </div>

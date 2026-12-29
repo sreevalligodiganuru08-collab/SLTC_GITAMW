@@ -9,7 +9,6 @@ import {
   ChevronDown,
   CircleHelp,
   ClipboardList,
-  Compass,
   ArrowLeft,
   DoorOpen,
   GraduationCap,
@@ -39,26 +38,26 @@ import HackathonCountdowns from './HackathonCountdowns.jsx'
 import StatusBadge from './StatusBadge.jsx'
 
 const studentNavigation = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'courses', label: 'Courses', icon: BookOpen },
-  { id: 'bootcamps', label: 'Bootcamps', icon: GraduationCap },
-  { id: 'hackathons', label: 'Hackathons', icon: Sparkles },
-  { id: 'mentoring', label: 'Mentoring & Training', icon: UsersRound },
-  { id: 'activity', label: 'My Activity', icon: ClipboardList },
-  { id: 'certificates', label: 'My Certificates', icon: Award },
-  { id: 'profile', label: 'My Profile', icon: Settings2 },
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard, intro: 'Your learning, activities and community updates.' },
+  { id: 'courses', label: 'Courses', icon: BookOpen, intro: 'Your courses, with curriculum, tests and tasks.' },
+  { id: 'bootcamps', label: 'Bootcamps', icon: GraduationCap, intro: 'Register for bootcamps and track your attendance.' },
+  { id: 'hackathons', label: 'Hackathons', icon: Sparkles, intro: 'Join hackathons, manage your team and submit your work.' },
+  { id: 'mentoring', label: 'Mentoring & Training', icon: UsersRound, intro: 'Mentoring and training sessions from the SLTC team.' },
+  { id: 'activity', label: 'My Activity', icon: ClipboardList, intro: 'Everything you have registered for, in one place.' },
+  { id: 'certificates', label: 'My Certificates', icon: Award, intro: 'Certificates published to you by SLTC.' },
+  { id: 'profile', label: 'My Profile', icon: Settings2, intro: '' },
 ]
 
 const leadNavigation = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'courses', label: 'Courses', icon: BookOpen },
-  { id: 'bootcamps', label: 'Bootcamps', icon: GraduationCap },
-  { id: 'hackathons', label: 'Hackathons', icon: Sparkles },
-  { id: 'mentoring', label: 'Mentoring & Training', icon: UsersRound },
-  { id: 'students', label: 'Students', icon: UsersRound },
-  { id: 'announcements', label: 'Announcements', icon: Megaphone },
-  { id: 'analytics', label: 'Analytics', icon: Target },
-  { id: 'profile', label: 'My Profile', icon: Settings2 },
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard, intro: 'Community learning at a glance.' },
+  { id: 'courses', label: 'Courses', icon: BookOpen, intro: 'Create courses, publish curriculum and review student work.' },
+  { id: 'bootcamps', label: 'Bootcamps', icon: GraduationCap, intro: 'Run bootcamps, attendance and participation certificates.' },
+  { id: 'hackathons', label: 'Hackathons', icon: Sparkles, intro: 'Run hackathons from registration to results and certificates.' },
+  { id: 'mentoring', label: 'Mentoring & Training', icon: UsersRound, intro: 'Schedule mentoring and training sessions.' },
+  { id: 'students', label: 'Students', icon: UsersRound, intro: 'Student registrations and participation across activities.' },
+  { id: 'announcements', label: 'Announcements', icon: Megaphone, intro: 'Updates you publish to every student.' },
+  { id: 'analytics', label: 'Analytics', icon: Target, intro: 'Registrations, participation and evaluation trends.' },
+  { id: 'profile', label: 'My Profile', icon: Settings2, intro: '' },
 ]
 
 const emptyData = {
@@ -1303,6 +1302,7 @@ export default function PortalDashboard() {
   }
 
   const currentPage = navigation.find((item) => item.id === activeTab)?.label || 'Overview'
+  const pageIntro = navigation.find((item) => item.id === activeTab)?.intro ?? ''
 
   if (loading) {
     return <main className="portal-loading"><span className="portal-loader" /><p>Securing your SLTC portal session…</p></main>
@@ -1344,7 +1344,6 @@ export default function PortalDashboard() {
           ))}
         </nav>
         <div className="portal-sidebar-footer">
-          <div className="portal-side-help"><span><Compass size={17} /></span><div><strong>Grow together</strong><small>By students. For students.</small></div></div>
           <button className="portal-signout" onClick={logoutUser} disabled={busy}><DoorOpen size={16} /> Sign out</button>
         </div>
       </aside>
@@ -1378,9 +1377,7 @@ export default function PortalDashboard() {
               <div>
                 <span className="portal-kicker">{isLead ? 'SLTC COMMUNITY' : 'STUDENT SPACE'}</span>
                 <h1>{activeTab === 'overview' ? `Welcome, ${user.full_name.split(' ')[0]}.` : currentPage}</h1>
-                <p>{activeTab === 'overview'
-                  ? isLead ? 'Manage community learning and stay close to what students are building.' : 'A space for your learning, activities, and community updates.'
-                  : isLead ? `Manage ${currentPage.toLowerCase()} using current SLTC portal data.` : `Explore ${currentPage.toLowerCase()} shared by the SLTC community.`}</p>
+                {pageIntro && <p>{pageIntro}</p>}
               </div>
               {isLead && activeTab !== 'overview' && ['courses', 'hackathons', 'mentoring', 'announcements'].includes(activeTab) && !editor && (
                 <button className="portal-primary-button" onClick={() => setEditor({ type: activeTab, item: null })}><Plus size={16} /> Create {resourceLabels[activeTab]?.toLowerCase() || 'item'}</button>

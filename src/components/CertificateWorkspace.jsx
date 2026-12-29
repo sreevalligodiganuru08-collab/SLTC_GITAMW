@@ -257,7 +257,6 @@ export default function CertificateWorkspace({ isLead, students = [], initialCer
   if (!isLead) {
     return (
       <section className="certificate-workspace">
-        <div className="certificate-section-heading"><div><span className="portal-kicker">ACHIEVEMENTS</span><h2>My Certificates</h2></div></div>
         {certificates.length === 0 ? (
           <div className="certificate-empty"><Award size={30} /><h3>No certificates yet</h3><p>Your achievements and participation certificates will appear here once published by the SLTC team.</p></div>
         ) : (

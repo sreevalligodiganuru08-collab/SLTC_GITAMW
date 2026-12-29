@@ -206,13 +206,6 @@ export default function EventCertificateWorkspace({ hackathon, isLead = true }) 
 
   return (
     <div className="event-certificate-workspace">
-      {dashboard && (
-        <header className="event-certificate-header">
-          {dashboard.event.banner_download && <img src={dashboard.event.banner_download} alt="" />}
-          <div><span className="portal-kicker">EVENT CERTIFICATE MANAGEMENT</span><h2>{dashboard.event.title}</h2><p>{dashboard.event.date} · {dashboard.event.type} · {dashboard.event.venue_or_mode}</p></div>
-        </header>
-      )}
-
       {summary && <div className="certificate-stat-grid">
         {[['Registered participants', summary.registered_participants], ['Participating students', summary.participating_students], ['Participating teams', summary.participating_teams], ['Eligible recipients', summary.eligible_recipients], ['Generated', summary.certificates_generated], ['Published', summary.certificates_published], ['Pending publication', summary.certificates_pending]]
           .map(([label, value]) => <article key={label}><strong>{value}</strong><span>{label}</span></article>)}

@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { ArrowDown, ArrowRight, ArrowUp, BookOpen, ClipboardList, Download, ExternalLink, FileText, FileUp, Link2, ListChecks, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { portalApi } from '../../lib/portalApi.js'
 import StatusBadge from '../StatusBadge.jsx'
-import { EmptyPanel, Linkified, MODULE_STATUSES, ProgressBar, courseDates, eligibilityLabel, fileSize, jsonBody, moduleBadgeStatus, useCourseAction, useCourseData, useRefreshOnReturn } from './courseUtils.jsx'
+import { EmptyPanel, Linkified, MODULE_STATUSES, ProgressBar, eligibilityLabel, fileSize, jsonBody, moduleBadgeStatus, useCourseAction, useCourseData, useRefreshOnReturn } from './courseUtils.jsx'
 import { CurriculumImportPreview, CurriculumPdfPicker, choicesFor, importCurriculum, importMessage } from './CurriculumPdfImport.jsx'
 
 const MATERIAL_EXTENSIONS = ['.pdf', '.ppt', '.pptx', '.doc', '.docx', '.xls', '.xlsx', '.zip', '.csv', '.txt', '.md', '.py', '.ipynb', '.png', '.jpg', '.jpeg', '.webp']
@@ -161,9 +161,8 @@ export default function CourseCurriculum({ course, isLead, notify, onCourseChang
           <span className="portal-kicker">ABOUT THIS COURSE</span>
           <h3>Course details</h3>
           <p className="course-prose">{course.description}</p>
+          {/* Dates and instructor already sit in the course header above the tabs. */}
           <dl className="course-facts">
-            <div><dt>Instructor</dt><dd>{course.instructor_detail?.full_name || 'To be announced'}</dd></div>
-            <div><dt>Duration</dt><dd>{courseDates(course)}</dd></div>
             <div><dt>Assigned to</dt><dd>{eligibilityLabel(course)}</dd></div>
           </dl>
         </section>
