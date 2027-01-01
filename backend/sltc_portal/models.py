@@ -193,6 +193,10 @@ class Hackathon(ManagedContent):
     registration_fee_per_person = models.DecimalField(
         max_digits=10, decimal_places=2, default=0
     )
+    # Solo entries pay this when set; otherwise they pay the per-person fee (the original behaviour).
+    solo_registration_fee = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True
+    )
     allow_team_changes_after_deadline = models.BooleanField(default=False)
     results_published = models.BooleanField(default=False)
     problem_statements = JSONTextField(default=list, blank=True)
@@ -287,8 +291,16 @@ class Team(models.Model):
         ProblemStatement, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="selected_by_teams",
     )
+    class ParticipationType(models.TextChoices):
+        SOLO = "solo", "Solo"
+        TEAM = "team", "Team"
+
     leader = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="led_hackathon_teams"
+    )
+    # Every entry is a Team row; a solo participant's team has exactly one member.
+    participation_type = models.CharField(
+        max_length=8, choices=ParticipationType.choices, default=ParticipationType.TEAM
     )
     invite_code_digest = models.CharField(max_length=64, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -316,9 +328,27 @@ class TeamMembership(models.Model):
 
 
 class TeamInvitation(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"  # created (a shareable code, or an email not sent yet)
+        SENT = "sent", "Invitation sent"
+        FAILED = "failed", "Sending failed"
+        DECLINED = "declined", "Declined"
+        REVOKED = "revoked", "Revoked"
+        ACCEPTED = "accepted", "Accepted"
+
     team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="invitations")
     code_digest = models.CharField(max_length=64, unique=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    # Blank for a shareable code; otherwise only the account with this email can use it.
+    email = models.EmailField(blank=True, default="")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    send_attempts = models.PositiveSmallIntegerField(default=0)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=200, blank=True, default="")
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="accepted_team_invitations",
+    )
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -351,6 +381,11 @@ class HackathonRegistration(models.Model):
         max_length=24, choices=PaymentStatus.choices, default=PaymentStatus.CONFIRMED,
         db_index=True,
     )
+    # The participant's own details for this event (prefilled from the profile, not written back).
+    participant_name = models.CharField(max_length=160, blank=True, default="")
+    participant_year = models.CharField(max_length=12, blank=True, default="")
+    participant_branch = models.CharField(max_length=80, blank=True, default="")
+    participant_college = models.CharField(max_length=200, blank=True, default="")
     registered_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

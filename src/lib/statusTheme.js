@@ -31,10 +31,10 @@ const TONE_BY_STATUS = {
   pending: 'pending', awaiting_payment: 'pending', processing: 'pending', payment_processing: 'pending',
   recovery_needed: 'pending', needs_changes: 'pending', needs_review: 'pending', needs_evaluation: 'pending',
   awaiting_quiz: 'pending', to_review: 'pending', under_review: 'pending', submission_pending: 'pending',
-  revision_required: 'pending',
+  revision_required: 'pending', sent: 'pending', invitation_sent: 'pending',
   // rejected / failed
   rejected: 'rejected', failed: 'rejected', payment_failed: 'rejected', absent: 'rejected', cancelled: 'rejected',
-  revoked: 'rejected', late: 'rejected', missed: 'rejected',
+  revoked: 'rejected', late: 'rejected', missed: 'rejected', declined: 'rejected',
   // closed
   closed: 'closed', expired: 'closed', payment_expired: 'closed', refunded: 'closed', not_started: 'closed',
   not_submitted: 'closed', not_marked: 'closed', not_joined: 'closed', locked: 'upcoming', not_issued: 'closed', disabled: 'closed', unavailable: 'closed',
@@ -49,7 +49,7 @@ const LABEL_BY_STATUS = {
   not_issued: 'Not issued', not_joined: 'Not joined', to_review: 'To review', needs_evaluation: 'Needs evaluation', payment_failed: 'Payment failed', payment_expired: 'Payment expired',
   registration: 'Registration open', registration_open: 'Registration open', ongoing: 'Ongoing', live: 'Live',
   under_review: 'Under review', submission_pending: 'Submission pending', revision_required: 'Revision required',
-  missed: 'Missed', not_open: 'Not open yet', no_activities: 'No activities yet',
+  missed: 'Missed', not_open: 'Not open yet', no_activities: 'No activities yet', sent: 'Invitation sent', invitation_sent: 'Invitation sent',
 }
 
 /** "Awaiting payment" / "awaiting-payment" / "awaiting_payment" all become "awaiting_payment". */

@@ -224,10 +224,14 @@ class CertificateTemplateTests(TestCase):
 
     def test_qr_points_to_the_public_verification_page(self):
         self.assertEqual(engine.verify_url("SLTC-1"), "https://sltc.example.edu/verify-certificate/SLTC-1")
-        with self.settings(SITE_URL=""):
-            self.assertEqual(engine.verify_url("SLTC-1"), "")
+        # Without SITE_URL the portal's own configured address is used, so the QR is never left off.
+        with self.settings(SITE_URL="", CSRF_TRUSTED_ORIGINS=["http://127.0.0.1:5173"]):
+            self.assertEqual(engine.verify_url("SLTC-1"), "http://127.0.0.1:5173/verify-certificate/SLTC-1")
             pdf = engine.render_pdf(engine.default_design("classic-gold"), engine.sample_data())
-            self.assertNotIn("Scan to verify", pdf_text(pdf))
+            self.assertIn("Scan to verify", pdf_text(pdf))
+        # With no address configured at all there is nothing real to encode, and no fake QR is drawn.
+        with self.settings(SITE_URL="", CSRF_TRUSTED_ORIGINS=[]):
+            self.assertEqual(engine.verify_url("SLTC-1"), "")
         pdf = engine.render_pdf(engine.default_design("classic-gold"), engine.sample_data())
         self.assertIn("Scan to verify", pdf_text(pdf))
 

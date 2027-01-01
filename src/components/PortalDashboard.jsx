@@ -292,6 +292,7 @@ function HackathonBuilder({ item, onSave, onCancel, busy }) {
     max_team_size: item?.max_team_size ?? 5, registration_limit: item?.registration_limit ?? '',
     registration_fee_enabled: item?.registration_fee_enabled ?? false,
     registration_fee_per_person: item?.registration_fee_per_person ?? '',
+    solo_registration_fee: item?.solo_registration_fee ?? '',
     allow_team_changes_after_deadline: item?.allow_team_changes_after_deadline || false,
     eligibility: item?.eligibility || '', participant_requirements: item?.participant_requirements || '', prize_details: item?.prize_details || '', rules: item?.rules || '',
     problem_statements: (item?.problem_statements || []).map((text) => ({ text })),
@@ -339,6 +340,10 @@ function HackathonBuilder({ item, onSave, onCancel, busy }) {
     if (target === 1 && values.registration_fee_enabled &&
       (!/^\d+(\.\d{1,2})?$/.test(String(values.registration_fee_per_person)) || Number(values.registration_fee_per_person) <= 0)) {
       return 'Enter a registration fee greater than ₹0 with no more than two decimal places.'
+    }
+    if (target === 1 && values.registration_fee_enabled && values.allow_solo && values.allow_teams && String(values.solo_registration_fee ?? '') !== '' &&
+      (!/^\d+(\.\d{1,2})?$/.test(String(values.solo_registration_fee)) || Number(values.solo_registration_fee) <= 0)) {
+      return 'Enter a solo fee greater than ₹0 with no more than two decimal places, or leave it blank.'
     }
     if (target === 4) {
       let previousEnd = null
@@ -409,6 +414,7 @@ function HackathonBuilder({ item, onSave, onCancel, busy }) {
       registration_limit: values.registration_limit === '' ? null : Number(values.registration_limit),
       registration_fee_enabled: Boolean(values.registration_fee_enabled),
       registration_fee_per_person: values.registration_fee_enabled ? String(values.registration_fee_per_person) : '0.00',
+      solo_registration_fee: values.registration_fee_enabled && values.allow_solo && values.allow_teams && String(values.solo_registration_fee ?? '') !== '' ? String(values.solo_registration_fee) : null,
       is_published: Boolean(publish),
       problem_statements: values.problem_statements.map((problem) => problem.text.trim()).filter(Boolean),
       rounds: values.rounds.map((round) => ({
@@ -445,10 +451,13 @@ function HackathonBuilder({ item, onSave, onCancel, busy }) {
       <label className="hackathon-builder-wide">Problem statement reveal date & time <span className="hackathon-helper">Students will see a countdown until the problem statements are unlocked.</span><input type="datetime-local" value={values.problem_statement_reveal_at} onChange={(event) => update('problem_statement_reveal_at', event.target.value)} /></label>
     </div>
     if (step === 1) return <div className="hackathon-builder-options">
-      <label className="hackathon-builder-toggle"><input type="checkbox" checked={values.allow_solo} onChange={(event) => update('allow_solo', event.target.checked)} /><span><strong>Allow solo participation</strong><small>Students may enter without teammates.</small></span></label>
-      <label className="hackathon-builder-toggle"><input type="checkbox" checked={values.allow_teams} onChange={(event) => update('allow_teams', event.target.checked)} /><span><strong>Allow team participation</strong><small>Students may create a team or join using an invitation.</small></span></label>
+      <fieldset className="hackathon-participation-mode"><legend>Participation mode</legend>
+        {[['solo', 'Solo only', 'Every student registers individually.', true, false], ['team', 'Team only', 'Students create a team or join one by invitation.', false, true], ['both', 'Solo or team', 'Each student chooses how to take part.', true, true]].map(([key, title, text, solo, team]) => (
+          <label key={key} className={`hackathon-builder-toggle${values.allow_solo === solo && values.allow_teams === team ? ' is-selected' : ''}`}><input type="radio" name="participation-mode" checked={values.allow_solo === solo && values.allow_teams === team} onChange={() => { setDirty(true); setValues((current) => ({ ...current, allow_solo: solo, allow_teams: team })) }} /><span><strong>{title}</strong><small>{text}</small></span></label>
+        ))}
+      </fieldset>
       {values.allow_teams && <div className="hackathon-builder-grid"><label>Minimum team size<input type="number" min="2" max="100" value={values.min_team_size} onChange={(event) => update('min_team_size', event.target.value)} /></label><label>Maximum team size<input type="number" min="2" max="100" value={values.max_team_size} onChange={(event) => update('max_team_size', event.target.value)} /></label><label>Team registration limit <span className="hackathon-helper">Leave blank for no limit</span><input type="number" min="1" value={values.registration_limit} onChange={(event) => update('registration_limit', event.target.value)} /></label></div>}
-      <section className="hackathon-registration-fee-settings"><span className="portal-kicker">REGISTRATION FEE &amp; PAYMENT SETTINGS</span><label className="hackathon-builder-toggle"><input type="checkbox" checked={values.registration_fee_enabled} onChange={(event) => update('registration_fee_enabled', event.target.checked)} /><span><strong>Enable registration fee</strong><small>Students pay securely through Razorpay before their registration is confirmed.</small></span></label>{values.registration_fee_enabled && <label className="hackathon-registration-fee-input">Registration fee per person (₹)<input type="number" min="0.01" step="0.01" required value={values.registration_fee_per_person} onChange={(event) => update('registration_fee_per_person', event.target.value)} placeholder="e.g. 100.00" /><small>Team total is calculated from the verified number of registered members.</small></label>}</section>
+      <section className="hackathon-registration-fee-settings"><span className="portal-kicker">REGISTRATION FEE &amp; PAYMENT SETTINGS</span><label className="hackathon-builder-toggle"><input type="checkbox" checked={values.registration_fee_enabled} onChange={(event) => update('registration_fee_enabled', event.target.checked)} /><span><strong>Enable registration fee</strong><small>Students pay securely through Razorpay before their registration is confirmed.</small></span></label>{values.registration_fee_enabled && <label className="hackathon-registration-fee-input">Registration fee per person (₹)<input type="number" min="0.01" step="0.01" required value={values.registration_fee_per_person} onChange={(event) => update('registration_fee_per_person', event.target.value)} placeholder="e.g. 100.00" /><small>{values.allow_teams ? 'A team pays this amount for each confirmed member (invited people who have not registered are not charged).' : 'Each participant pays this amount.'}</small></label>}{values.registration_fee_enabled && values.allow_solo && values.allow_teams && <label className="hackathon-registration-fee-input">Solo participant fee (₹) <span className="hackathon-helper">Optional</span><input type="number" min="0.01" step="0.01" value={values.solo_registration_fee ?? ''} onChange={(event) => update('solo_registration_fee', event.target.value)} placeholder={values.registration_fee_per_person ? `Same as per person (₹${values.registration_fee_per_person})` : 'Same as per person'} /><small>Leave blank to charge solo participants the per-person fee.</small></label>}</section>
       <label className="hackathon-builder-toggle"><input type="checkbox" checked={values.allow_team_changes_after_deadline} onChange={(event) => update('allow_team_changes_after_deadline', event.target.checked)} /><span><strong>Allow team changes after registration closes</strong><small>Students can join teams after the registration deadline.</small></span></label>
       <label>Eligibility criteria<textarea rows={3} value={values.eligibility} onChange={(event) => update('eligibility', event.target.value)} placeholder="Who can participate?" /></label>
     </div>

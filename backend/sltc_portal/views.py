@@ -1,3 +1,4 @@
+import re
 import base64
 import hashlib
 import json
@@ -63,6 +64,7 @@ from .models import (
     User,
 )
 from .permissions import IsLead, IsLeadOrAdmin, IsStudent
+from . import hackathon_registration as hreg
 from .payments import (
     GatewayUnavailable,
     create_or_reuse_order,
@@ -678,6 +680,7 @@ class HackathonRegisterView(APIView):
                 hackathon=locked_hackathon,
                 name=serializer.validated_data["team_name"].strip(),
                 leader=request.user,
+                participation_type="team" if locked_hackathon.allow_teams else "solo",
                 selected_domain=selected_domains[0] if selected_domains else None,
             )
             if hackathon.allow_teams:
@@ -685,14 +688,7 @@ class HackathonRegisterView(APIView):
                     team=team, code_digest=hashlib.sha256(code.encode("utf-8")).hexdigest(),
                     created_by=request.user, expires_at=timezone.now() + timedelta(days=14),
                 )
-            TeamMembership.objects.create(team=team, hackathon=hackathon, user=request.user)
-            registration = HackathonRegistration.objects.create(
-                user=request.user, hackathon=hackathon,
-                team_name=team.name, team=team,
-                payment_status=(HackathonRegistration.PaymentStatus.AWAITING_PAYMENT
-                                if locked_hackathon.registration_fee_enabled
-                                else HackathonRegistration.PaymentStatus.CONFIRMED),
-            )
+            registration = hreg.add_member(team, request.user, hreg.resolve_participant(request.user, request.data.get("participant")))
             registration.selected_domains.set(selected_domains)
             if not locked_hackathon.registration_fee_enabled:
                 HackathonNotification.objects.create(
@@ -716,7 +712,7 @@ class HackathonTeamListView(APIView):
         hackathon = get_object_or_404(Hackathon, pk=pk)
         teams = Team.objects.filter(hackathon=hackathon).select_related(
             "selected_domain", "selected_problem_statement"
-        ).prefetch_related("memberships__user", "registrations__submissions__files")
+        ).prefetch_related("memberships__user", "registrations__submissions__files", "invitations").select_related("leader", "payment")
         if request.user.role == User.Role.STUDENT:
             teams = teams.filter(memberships__user=request.user)
         elif request.user.role != User.Role.LEAD:
@@ -724,6 +720,7 @@ class HackathonTeamListView(APIView):
         return Response(TeamSerializer(teams.distinct(), many=True, context={"request": request}).data)
 
     def post(self, request, pk):
+        """Register: a solo entry, or a new team (the creator leads it) with optional email invitations."""
         if request.user.role != User.Role.STUDENT:
             raise ValidationError("Only students can create participation teams.")
         hackathon = get_object_or_404(Hackathon, pk=pk, is_published=True)
@@ -731,14 +728,33 @@ class HackathonTeamListView(APIView):
             raise ValidationError({"detail": "This hackathon is not accepting registrations."})
         if not hackathon.registration_open():
             raise ValidationError({"detail": "Registration for this hackathon is closed."})
-        serializer = TeamCreateSerializer(data=request.data)
+        participation = request.data.get("participation_type") or ("team" if hackathon.allow_teams else "solo")
+        if participation not in ("solo", "team"):
+            raise ValidationError({"participation_type": "Choose solo or team participation."})
+        if participation == "solo" and not hackathon.allow_solo:
+            raise ValidationError({"participation_type": "This hackathon only accepts teams."})
+        if participation == "team" and not hackathon.allow_teams:
+            raise ValidationError({"participation_type": "This hackathon only accepts solo participants."})
+        details = hreg.resolve_participant(request.user, request.data.get("participant"))
+        data = dict(request.data.items()) if hasattr(request.data, "items") else {}
+        if participation == "solo" and not str(data.get("name") or "").strip():
+            data["name"] = "{} (solo)".format(details["full_name"])[:120]
+        serializer = TeamCreateSerializer(data=data)
         serializer.is_valid(raise_exception=True)
+        invite_emails = hreg.normalise_emails(request.data.get("invite_emails") or []) if participation == "team" else []
         selected_domains = validate_selected_domains(
             hackathon, serializer.validated_data["selected_domain_ids"]
         )
         if HackathonRegistration.objects.filter(hackathon=hackathon, user=request.user).exists():
             raise ValidationError({"detail": "You already belong to a team for this hackathon."})
-        if Team.objects.filter(hackathon=hackathon, name__iexact=serializer.validated_data["name"].strip()).exists():
+        name = serializer.validated_data["name"].strip()
+        if participation == "solo":
+            # solo entry names are generated; keep them unique when two participants share a name
+            base, suffix = name, 2
+            while Team.objects.filter(hackathon=hackathon, name__iexact=name).exists():
+                name = "{} {}".format(base, suffix)[:120]
+                suffix += 1
+        elif Team.objects.filter(hackathon=hackathon, name__iexact=name).exists():
             raise ValidationError({"name": "That team name is already in use for this hackathon."})
         code = secrets.token_urlsafe(18)
         with transaction.atomic():
@@ -753,42 +769,38 @@ class HackathonTeamListView(APIView):
                 hackathon=locked_hackathon, user=request.user
             ).exists():
                 raise ValidationError({"detail": "You already belong to a team for this hackathon."})
-            if Team.objects.filter(
-                hackathon=locked_hackathon,
-                name__iexact=serializer.validated_data["name"].strip(),
-            ).exists():
+            if Team.objects.filter(hackathon=locked_hackathon, name__iexact=name).exists():
                 raise ValidationError({"name": "That team name is already in use for this hackathon."})
             if locked_hackathon.registration_limit and Team.objects.filter(
                 hackathon=locked_hackathon
             ).count() >= locked_hackathon.registration_limit:
                 raise ValidationError({"detail": "This hackathon has reached its registration limit."})
             team = Team.objects.create(
-                hackathon=locked_hackathon, name=serializer.validated_data["name"].strip(), leader=request.user,
+                hackathon=locked_hackathon, name=name, leader=request.user, participation_type=participation,
                 selected_domain=selected_domains[0] if selected_domains else None,
             )
-            if hackathon.allow_teams:
+            if participation == "team":
+                # the shareable one-time code the portal already offered
                 TeamInvitation.objects.create(
                     team=team, code_digest=hashlib.sha256(code.encode("utf-8")).hexdigest(),
                     created_by=request.user, expires_at=timezone.now() + timedelta(days=14),
                 )
-            TeamMembership.objects.create(team=team, hackathon=hackathon, user=request.user)
-            registration = HackathonRegistration.objects.create(
-                user=request.user, hackathon=hackathon, team=team, team_name=team.name,
-                payment_status=(HackathonRegistration.PaymentStatus.AWAITING_PAYMENT
-                                if locked_hackathon.registration_fee_enabled
-                                else HackathonRegistration.PaymentStatus.CONFIRMED),
-            )
+            registration = hreg.add_member(team, request.user, details)
             registration.selected_domains.set(selected_domains)
+            created = hreg.create_email_invitations(team, invite_emails, request.user)
             if not locked_hackathon.registration_fee_enabled:
                 HackathonNotification.objects.create(
                     recipient=request.user, hackathon=hackathon,
                     title="Hackathon registration confirmed",
-                    message="Your team {} is registered for {}.".format(team.name, hackathon.title),
+                    message="Your {} {} is registered for {}.".format("solo entry" if participation == "solo" else "team", team.name, hackathon.title),
                     kind="registration",
                 )
+        results = hreg.send_all(created)
         data = TeamSerializer(team, context={"request": request}).data
-        if hackathon.allow_teams:
+        if participation == "team":
             data["invite_code"] = code
+        data["invitations_sent"] = [email for email, ok in results.items() if ok]
+        data["invitations_failed"] = [email for email, ok in results.items() if not ok]
         return Response(data, status=status.HTTP_201_CREATED)
 
 
@@ -804,6 +816,8 @@ class TeamInviteView(APIView):
             )
             if team.leader_id != request.user.id:
                 raise ValidationError("Only the team leader can create invitations.")
+            if team.participation_type == Team.ParticipationType.SOLO:
+                raise ValidationError("Solo entries cannot invite teammates.")
             if hasattr(team, "payment"):
                 raise ValidationError("This team's roster is locked after payment starts.")
             if not team.hackathon.allow_teams:
@@ -826,33 +840,20 @@ class TeamJoinView(APIView):
     def post(self, request):
         serializer = TeamJoinSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        digest = hashlib.sha256(serializer.validated_data["invite_code"].encode("utf-8")).hexdigest()
+        details = hreg.resolve_participant(request.user, request.data.get("participant"))
         with transaction.atomic():
-            invitation_preview = TeamInvitation.objects.filter(code_digest=digest).values("team_id").first()
-            legacy_preview = None if invitation_preview else Team.objects.filter(
-                invite_code_digest=digest
-            ).values("id", "hackathon_id").first()
-            team_id = invitation_preview["team_id"] if invitation_preview else (legacy_preview["id"] if legacy_preview else None)
-            if not team_id:
+            _invitation, preview_team = hreg.find_invitation(serializer.validated_data["invite_code"])
+            if preview_team is None:
                 raise ValidationError({"invite_code": "This team invitation is invalid or expired."})
-            team_hackathon_id = Team.objects.filter(pk=team_id).values_list("hackathon_id", flat=True).first()
-            if not team_hackathon_id:
-                raise ValidationError({"invite_code": "This team invitation is invalid or expired."})
-            Hackathon.objects.select_for_update().get(pk=team_hackathon_id)
-            team = get_object_or_404(
-                Team.objects.select_for_update().select_related("hackathon"), pk=team_id
-            )
-            invitation = TeamInvitation.objects.select_for_update().filter(
-                code_digest=digest, used_at__isnull=True, expires_at__gt=timezone.now(),
-                team=team,
-            ).first()
-            if not invitation and team.invite_code_digest != digest:
+            # lock the hackathon, then the team, then the invitation (so two people cannot take the last place)
+            team = hreg.locked_team(preview_team.pk)
+            invitation, _ = hreg.find_invitation(serializer.validated_data["invite_code"], lock=True)
+            if invitation is not None and invitation.team_id != team.pk:
                 raise ValidationError({"invite_code": "This team invitation is invalid or expired."})
             hackathon = team.hackathon
-            if hasattr(team, "payment"):
-                raise ValidationError("This team's roster is locked after payment starts.")
-            if not hackathon.allow_teams:
-                raise ValidationError("Team participation is disabled for this hackathon.")
+            problem = hreg.join_problem(request.user, invitation, team)
+            if problem:
+                raise ValidationError({"invite_code": problem})
             requested_domains = serializer.validated_data["selected_domain_ids"]
             team_domain_ids = set(HackathonRegistration.objects.filter(
                 team=team
@@ -871,29 +872,17 @@ class TeamJoinView(APIView):
             if not team.selected_domain_id and selected_domains:
                 team.selected_domain = selected_domains[0]
                 team.save(update_fields=["selected_domain"])
-            if not hackathon.is_published:
-                raise ValidationError("This hackathon is not accepting team members yet.")
-            if not hackathon.registration_open() and not hackathon.allow_team_changes_after_deadline:
-                raise ValidationError("Team changes are closed for this hackathon.")
-            if HackathonRegistration.objects.filter(hackathon=hackathon, user=request.user).exists():
-                raise ValidationError("You are already registered for this hackathon.")
-            if team.memberships.count() >= hackathon.max_team_size:
-                raise ValidationError("This team is full.")
-            TeamMembership.objects.create(team=team, hackathon=hackathon, user=request.user)
-            registration = HackathonRegistration.objects.create(
-                user=request.user, hackathon=hackathon, team=team, team_name=team.name,
-                payment_status=(HackathonRegistration.PaymentStatus.AWAITING_PAYMENT
-                                if hackathon.registration_fee_enabled
-                                else HackathonRegistration.PaymentStatus.CONFIRMED),
-            )
+            registration = hreg.add_member(team, request.user, details, invitation)
             registration.selected_domains.set(selected_domains)
-            if invitation:
-                invitation.used_at = timezone.now()
-                invitation.save(update_fields=["used_at"])
             HackathonNotification.objects.create(
                 recipient=request.user, hackathon=hackathon, title="You joined a hackathon team",
                 message="You are now a member of {}.".format(team.name), kind="team",
             )
+            if team.leader_id != request.user.id:
+                HackathonNotification.objects.create(
+                    recipient=team.leader, hackathon=hackathon, title="A teammate joined",
+                    message="{} joined {}.".format(details["full_name"], team.name), kind="team",
+                )
         return Response(TeamSerializer(team, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
@@ -952,7 +941,12 @@ class TeamPaymentOrderView(APIView):
     throttle_scope = "payment_order"
 
     def post(self, request, pk):
-        payment, created = create_or_reuse_order(pk, request.user)
+        expected = request.data.get("expected_amount_paise")
+        try:
+            expected = None if expected in (None, "") else int(expected)
+        except (TypeError, ValueError):
+            raise ValidationError({"expected_amount_paise": "Send the amount shown, in paise."})
+        payment, created = create_or_reuse_order(pk, request.user, expected)
         if payment.status == TeamPayment.Status.SUCCESSFUL:
             return Response({"payment": serialize_payment(payment), "already_paid": True})
         from django.conf import settings
@@ -1813,7 +1807,7 @@ def draw_signatory_row(page, certificate, rows, width, issue_date, kit):
     details = []
     if certificate.team_id:
         details.append("Team ID: {}".format(certificate.team_id))
-    details.append(certificate.certificate_id)
+    details.append("Certificate ID: {}".format(certificate.certificate_id))
     details.append("Issue date: {}".format(issue_date.strftime("%d %B %Y").lstrip("0")))
     page.setFillColor(navy)
     page.setFont("Helvetica-Bold", 7)
@@ -2007,13 +2001,24 @@ def build_general_certificate_pdf(certificate):
             if certificate.team_id:
                 page.drawCentredString(width / 2, detail_y, "Team ID: {}".format(certificate.team_id))
                 detail_y -= 11
-            page.drawCentredString(width / 2, detail_y, certificate.certificate_id)
+            page.drawCentredString(width / 2, detail_y, "Certificate ID: {}".format(certificate.certificate_id))
             detail_y -= 11
             page.setFillColor(HexColor("#68758A"))
             page.setFont("Helvetica", 7)
             page.drawCentredString(width / 2, detail_y, "Issue date: {}".format(
                 issue_date.strftime("%d %B %Y").lstrip("0")
             ))
+
+        # Verification QR, in the empty space to the right above the signatures. Added to the
+        # legacy layout without moving anything else on the page.
+        from .certificate_render import draw_qr, verify_url
+
+        qr_size = 66
+        qr_left, qr_bottom = width - 152, 134
+        if draw_qr(page, verify_url(certificate.certificate_id), qr_left, qr_bottom, qr_size):
+            page.setFillColor(HexColor("#68758A"))
+            page.setFont("Helvetica", 6.5)
+            page.drawCentredString(qr_left + qr_size / 2, qr_bottom - 9, "Scan to verify")
 
         page.showPage()
         page.save()
@@ -2054,27 +2059,41 @@ def certificate_file_response(certificate, request):
     return response
 
 
+CERTIFICATE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{3,39}$")
+
+
 class CertificateVerificationView(APIView):
+    """Public: confirms a certificate against the stored record (never from the ID's shape alone)."""
+
     authentication_classes = []
     permission_classes = []
 
     def get(self, request, certificate_id):
+        from .certificate_render import institution, verify_url
+
+        certificate_id = str(certificate_id or "").strip()
+        inst = institution()
+        issuer = {
+            "organization": "Student-Led Tech Community (SLTC)",
+            "college": inst["college"],
+            "place": inst["place"],
+            "department": inst["department"],
+        }
+        if not CERTIFICATE_ID_PATTERN.match(certificate_id):
+            return Response(dict(issuer, certificate_id=certificate_id[:60], verified=False, status="malformed"))
         certificate = Certificate.objects.filter(certificate_id=certificate_id).first()
         if certificate and certificate.status == Certificate.Status.REVOKED:
             # The course screen tells Leads the revocation reason is shown on this record.
-            return Response({
-                "certificate_id": certificate.certificate_id,
-                "verified": False,
-                "status": "revoked",
-                "revoked_reason": getattr(certificate, "revoked_reason", "") or "",
-                "organization": "Student-Led Tech Community (SLTC)",
-            })
+            return Response(dict(
+                issuer,
+                certificate_id=certificate.certificate_id,
+                verified=False,
+                status="revoked",
+                revoked_reason=getattr(certificate, "revoked_reason", "") or "",
+                revoked_at=certificate.revoked_at,
+            ))
         if not certificate or certificate.status != Certificate.Status.PUBLISHED:
-            return Response({
-                "certificate_id": certificate_id,
-                "verified": False,
-                "status": "invalid",
-            })
+            return Response(dict(issuer, certificate_id=certificate_id, verified=False, status="invalid"))
         if certificate.course_id or certificate.event_category == "Course":
             event_type = "Course"
         elif certificate.bootcamp_id:
@@ -2084,19 +2103,20 @@ class CertificateVerificationView(APIView):
         else:
             event_type = certificate.event_category or "Event"
         # Public: only what a printed certificate already shows. No internal IDs or contact details.
-        return Response({
-            "certificate_id": certificate.certificate_id,
-            "recipient_name": certificate.recipient_name,
-            "certificate_title": certificate.title,
-            "certificate_category": certificate.certificate_type,
-            "event_name": certificate.event_name,
-            "event_type": event_type,
-            "award_position": certificate.award_position,
-            "issue_date": certificate.issue_date or timezone.localtime(certificate.published_at or certificate.created_at).date(),
-            "organization": "Student-Led Tech Community (SLTC)",
-            "verified": True,
-            "status": "published",
-        })
+        return Response(dict(
+            issuer,
+            certificate_id=certificate.certificate_id,
+            recipient_name=certificate.recipient_name,
+            certificate_title=certificate.title,
+            certificate_category=certificate.certificate_type,
+            event_name=certificate.event_name,
+            event_type=event_type,
+            award_position=certificate.award_position,
+            issue_date=certificate.issue_date or timezone.localtime(certificate.published_at or certificate.created_at).date(),
+            verify_url=verify_url(certificate.certificate_id),
+            verified=True,
+            status="published",
+        ))
 
 
 class HackathonCertificateListCreateView(APIView):

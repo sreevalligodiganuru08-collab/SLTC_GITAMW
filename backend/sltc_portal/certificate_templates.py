@@ -11,6 +11,7 @@ import os
 import uuid
 from datetime import date
 
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import FileResponse, Http404, HttpResponse
@@ -243,6 +244,9 @@ def template_payload(template, user):
         "created_at": template.created_at,
         "updated_at": template.updated_at,
         "published_at": template.published_at,
+        "format": "canvas" if canvas_engine.is_canvas(template.design) else "classic",
+        "publish_problems": publication_problems(engine.template_design(template)),
+        "deletable": template.status == CertificateTemplate.Status.DRAFT and not template.certificates.exists(),
         "preview_url": "/api/certificate-templates/{}/preview.png?v={}".format(template.id, template.version),
         "test_pdf_url": "/api/certificate-templates/{}/test.pdf".format(template.id),
     }
@@ -282,11 +286,16 @@ class TemplateListView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         reference = resolve_reference(data.get("reference_id"))
+        design = engine.normalize_design(data.get("design") or {}, reference)
+        identical = find_identical(design, data.get("categories"))
+        if identical is not None:
+            return Response({"detail": "An identical design already exists: “{}”. Open it instead of saving a copy.".format(identical.name),
+                             "existing_id": identical.id}, status=status.HTTP_409_CONFLICT)
         template = CertificateTemplate.objects.create(
             name=data["name"].strip(),
             description=data.get("description", "").strip(),
             categories=sorted(set(data.get("categories") or CATEGORIES)),
-            design=engine.normalize_design(data.get("design") or {}, reference),
+            design=design,
             reference=reference,
             created_by=request.user,
             updated_by=request.user,
@@ -332,6 +341,23 @@ class TemplateDetailView(APIView):
             template.save()
         return Response(template_payload(template, request.user))
 
+    def delete(self, request, pk):
+        """Delete a draft nothing has used; anything else is archived instead."""
+        return delete_template(request, pk)
+
+
+def delete_template(request, pk):
+    require_lead(request.user)
+    template = get_object_or_404(CertificateTemplate, pk=pk)
+    require_editor(request.user, template)
+    if template.status != CertificateTemplate.Status.DRAFT:
+        raise ValidationError({"detail": "Only drafts can be deleted. Archive published templates instead."})
+    if template.certificates.exists():
+        raise ValidationError({"detail": "Certificates use this template, so it cannot be deleted. Archive it instead."})
+    template.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 
 class TemplateDuplicateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -339,6 +365,12 @@ class TemplateDuplicateView(APIView):
     def post(self, request, pk):
         require_lead(request.user)
         source = get_object_or_404(CertificateTemplate, pk=pk)
+        untouched = CertificateTemplate.objects.filter(
+            duplicated_from=source, created_by=request.user, status=CertificateTemplate.Status.DRAFT, version=1,
+        ).exclude(pk=source.pk).first()
+        if untouched is not None and design_fingerprint(engine.template_design(untouched)) == design_fingerprint(engine.template_design(source)):
+            # an unedited copy already exists: open that instead of piling up identical drafts
+            return Response(dict(template_payload(untouched, request.user), reused=True), status=status.HTTP_200_OK)
         copy = CertificateTemplate.objects.create(
             name=(str(request.data.get("name") or "").strip() or "{} (copy)".format(source.name))[:120],
             description=source.description,
@@ -365,10 +397,18 @@ class TemplateStatusView(APIView):
         if self.action == "publish":
             if template.reference_id and template.reference.is_archived:
                 raise ValidationError({"detail": "Its reference design is archived. Choose another before publishing."})
+            problems = publication_problems(engine.template_design(template))
+            if problems:
+                raise ValidationError({"detail": "This design cannot be published yet: " + " ".join(problems), "problems": problems})
             template.status = CertificateTemplate.Status.PUBLISHED
             template.published_at = template.published_at or timezone.now()
         elif self.action == "archive":
             template.status = CertificateTemplate.Status.ARCHIVED
+        elif self.action == "unpublish":
+            if template.status != CertificateTemplate.Status.PUBLISHED:
+                raise ValidationError({"detail": "Only a published template can be unpublished."})
+            # Issued certificates keep their frozen copy; the template just leaves the issuing screens.
+            template.status = CertificateTemplate.Status.DRAFT
         else:
             template.status = CertificateTemplate.Status.DRAFT
         template.updated_by = request.user
@@ -382,9 +422,17 @@ def png_response(pdf, width=1100):
     return response
 
 
-def preview_sample(request):
+def preview_sample(request, design=None):
     raw = request.data.get("sample") if hasattr(request, "data") and isinstance(request.data, dict) else None
-    return engine.sample_data(raw if isinstance(raw, dict) else request.query_params)
+    overrides = raw if isinstance(raw, dict) else request.query_params
+    if design is not None and canvas_engine.is_canvas(design):
+        # canvas previews use the editor's sample: three signatories, and the long-content case on request
+        chosen = dict(LONG_SAMPLE) if overrides.get("sample") == "long" else {}
+        for key in ("title", "recipient_name", "description", "achievement", "dates", "event_name"):
+            if isinstance(overrides.get(key), str) and overrides.get(key).strip():
+                chosen[key] = overrides.get(key)
+        return canvas_sample(chosen)
+    return engine.sample_data(overrides)
 
 
 class TemplatePreviewView(APIView):
@@ -394,7 +442,8 @@ class TemplatePreviewView(APIView):
         require_lead(request.user)
         template = get_object_or_404(CertificateTemplate, pk=pk)
         width = 640 if request.query_params.get("size") == "thumb" else 1100
-        return png_response(engine.render_pdf(engine.template_design(template), preview_sample(request)), width)
+        design = engine.template_design(template)
+        return png_response(engine.render_pdf(design, preview_sample(request, design)), width)
 
 
 class TemplateTestPdfView(APIView):
@@ -403,7 +452,8 @@ class TemplateTestPdfView(APIView):
     def get(self, request, pk):
         require_lead(request.user)
         template = get_object_or_404(CertificateTemplate, pk=pk)
-        response = HttpResponse(engine.render_pdf(engine.template_design(template), preview_sample(request)), content_type="application/pdf")
+        design = engine.template_design(template)
+        response = HttpResponse(engine.render_pdf(design, preview_sample(request, design)), content_type="application/pdf")
         response["Content-Disposition"] = 'attachment; filename="template-{}-test.pdf"'.format(template.id)
         return response
 
@@ -418,7 +468,7 @@ class DraftPreviewView(APIView):
         require_lead(request.user)
         reference = resolve_reference(request.data.get("reference_id"))
         design = engine.normalize_design(request.data.get("design") or {}, reference)
-        pdf = engine.render_pdf(design, preview_sample(request))
+        pdf = engine.render_pdf(design, preview_sample(request, design))
         if request.query_params.get("as") == "pdf":
             response = HttpResponse(pdf, content_type="application/pdf")
             response["Content-Disposition"] = 'attachment; filename="certificate-test.pdf"'
@@ -535,3 +585,242 @@ class DesignOptionsView(APIView):
             "defaults": {key: {orientation: engine.default_design(key, orientation) for orientation in ("landscape", "portrait")} for key in engine.BUILTIN_DESIGNS},
             "categories": list(CATEGORIES),
         })
+
+
+# ---------------------------------------------------------------- canvas editor (Canva-style designs)
+
+from . import certificate_canvas as canvas_engine  # noqa: E402
+from . import certificate_canvas_designs as canvas_designs  # noqa: E402
+
+MAX_ASSET_BYTES = 5 * 1024 * 1024
+SAMPLE_SIGNATORIES = [
+    # Role labels only: real names come from each certificate's chosen signatories.
+    {"name": "Head of the Department", "designation": "Head of the Department, CSE (AI & ML)", "image": None},
+    {"name": "Community Lead", "designation": "Community Lead, SLTC", "image": None},
+    {"name": "Faculty Coordinator", "designation": "Faculty Coordinator", "image": None},
+]
+LONG_SAMPLE = {
+    "recipient_name": "Venkata Lakshmi Sai Sri Harshitha Reddy Gangireddygari",
+    "title": "Certificate of Achievement",
+    "event_name": "National Level 36-Hour Hackathon on Artificial Intelligence for Sustainable Agriculture and Smart Rural Innovation 2027",
+}
+
+
+def canvas_sample(overrides=None):
+    data = engine.sample_data(overrides or {})
+    data["signatories"] = [dict(row) for row in SAMPLE_SIGNATORIES]
+    return data
+
+
+def builtin_asset_payload(key):
+    label, _path = canvas_engine.BUILTIN_ASSETS[key]
+    size = canvas_engine.asset_size("asset:" + key) or (1, 1)
+    return {"src": "asset:" + key, "label": label, "url": "/api/certificate-canvas/assets/builtin/{}.png".format(key), "natural": list(size)}
+
+
+def asset_url(src):
+    if src.startswith("asset:"):
+        return "/api/certificate-canvas/assets/builtin/{}.png".format(src[6:])
+    return "/api/certificate-canvas/assets/file/{}".format(src[5:].split("/", 1)[1])
+
+
+class CanvasOptionsView(APIView):
+    """Everything the visual editor needs: starting designs, fields, fonts, logos and sample data."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        require_lead(request.user)
+        samples = {}
+        for key, overrides in (("standard", {}), ("long", LONG_SAMPLE)):
+            data = canvas_sample(overrides)
+            samples[key] = {
+                "values": canvas_engine.field_values(data),
+                "signatories": [{"name": row["name"], "designation": row["designation"]} for row in data["signatories"]],
+            }
+        sample_url = engine.verify_url(engine.SAMPLE_DATA["certificate_id"])
+        return Response({
+            "designs": [
+                {"key": key, "label": label, "description": description,
+                 "preview_url": "/api/certificate-canvas/designs/{}/preview.png".format(key)}
+                for key, (label, description, _builder) in canvas_designs.DESIGNS.items()
+            ],
+            "placeholders": canvas_engine.PLACEHOLDERS,
+            "fonts": canvas_engine.font_metrics(),
+            "assets": [builtin_asset_payload(key) for key in canvas_engine.BUILTIN_ASSETS],
+            "samples": samples,
+            "qr": dict(canvas_engine.qr_modules(sample_url), url=sample_url),
+            "limits": {"qr_min": canvas_engine.QR_MIN, "id_min_size": canvas_engine.ID_MIN_SIZE, "ascent": canvas_engine.ASCENT,
+                       "max_elements": canvas_engine.MAX_ELEMENTS},
+            "public_site_url": engine.public_site_url(),
+            "site_url_configured": bool(getattr(settings, "SITE_URL", "")),
+        })
+
+
+class CanvasDesignView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, key):
+        require_lead(request.user)
+        if key not in canvas_designs.DESIGNS:
+            raise Http404
+        return Response(canvas_designs.design(key))
+
+
+class CanvasDesignPreviewView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, key):
+        require_lead(request.user)
+        if key not in canvas_designs.DESIGNS:
+            raise Http404
+        sample = LONG_SAMPLE if request.query_params.get("sample") == "long" else {}
+        return png_response(engine.render_pdf(canvas_designs.design(key), canvas_sample(sample)), width=640 if request.query_params.get("size") == "thumb" else 1100)
+
+
+class CanvasFontView(APIView):
+    """The certificate fonts (SIL Open Font License), so the editor draws exactly what the PDF prints."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request, key):
+        if key not in engine.FONTS:
+            raise Http404
+        path = os.path.join(engine.FONT_DIR, engine.FONTS[key][1])
+        response = FileResponse(open(path, "rb"), content_type="font/ttf")
+        response["Cache-Control"] = "public, max-age=86400"
+        return response
+
+
+class CanvasAssetView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, kind, name):
+        require_lead(request.user)
+        if kind == "builtin":
+            key = name[:-4] if name.endswith(".png") else name
+            if key not in canvas_engine.BUILTIN_ASSETS:
+                raise Http404
+            data, content_type = canvas_engine.asset_bytes("asset:" + key), "image/png"
+        else:
+            src = "file:" + canvas_engine.ASSET_PREFIX + name
+            if not canvas_engine.ASSET_NAME.match(src[5:]):
+                raise Http404
+            data = canvas_engine.asset_bytes(src)
+            content_type = "image/png" if name.endswith(".png") else "image/jpeg"
+        if not data:
+            raise Http404
+        response = HttpResponse(data, content_type=content_type)
+        response["Cache-Control"] = "private, max-age=3600"
+        return response
+
+
+class CanvasAssetUploadView(APIView):
+    """Upload a logo, signature or other image for an image element (PNG or JPEG, up to 5 MB)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        require_lead(request.user)
+        uploaded = request.FILES.get("file")
+        if not uploaded or uploaded.size <= 0:
+            raise ValidationError({"file": "Choose a PNG or JPEG image."})
+        if uploaded.size > MAX_ASSET_BYTES:
+            raise ValidationError({"file": "Images must be 5 MB or smaller."})
+        raw = uploaded.read()
+        is_png, is_jpeg = raw.startswith(b"\x89PNG\r\n\x1a\n"), raw.startswith(b"\xff\xd8\xff")
+        if not (is_png or is_jpeg):
+            raise ValidationError({"file": "Upload a PNG or JPEG image."})
+        from PIL import Image
+
+        try:
+            with Image.open(io.BytesIO(raw)) as image:
+                image.verify()
+            with Image.open(io.BytesIO(raw)) as image:
+                width, height = image.size
+        except Exception as error:
+            raise ValidationError({"file": "The image is damaged or could not be read."}) from error
+        if width * height > MAX_IMAGE_PIXELS or min(width, height) < 16:
+            raise ValidationError({"file": "Use an image between 16 pixels and 40 megapixels."})
+        src = canvas_engine.save_asset(raw, "png" if is_png else "jpg")
+        return Response({"src": src, "url": asset_url(src), "natural": [width, height], "name": os.path.basename(uploaded.name or "")[:80]},
+                        status=status.HTTP_201_CREATED)
+
+
+class CanvasCheckView(APIView):
+    """What still blocks publication of a design (the same rules the publish action enforces)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        require_lead(request.user)
+        return Response({"problems": publication_problems(request.data.get("design") or {})})
+
+
+def publication_problems(design):
+    """Required verification elements: a visible QR code and certificate ID on every published design."""
+    if canvas_engine.is_canvas(design):
+        return canvas_engine.publish_problems(design)
+    normal = engine.normalize_design(design or {})
+    problems = []
+    if not normal.get("qr") or not normal["fields"]["qr"].get("visible", True):
+        problems.append("Turn on the verification QR code (it is required on every certificate).")
+    if not normal["fields"]["footer"].get("visible", True):
+        problems.append("Show the certificate ID and issue date line (it is required on every certificate).")
+    return problems
+
+
+def design_fingerprint(design):
+    import json
+
+    if canvas_engine.is_canvas(design):
+        return canvas_engine.fingerprint(design)
+    return hashlib.sha256(json.dumps(design, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def find_identical(design, categories, exclude_id=None):
+    """An existing (not archived) template with exactly this design for the same activities, if any."""
+    target, wanted = design_fingerprint(design), sorted(set(categories or CATEGORIES))
+    candidates = CertificateTemplate.objects.exclude(status=CertificateTemplate.Status.ARCHIVED)
+    if exclude_id:
+        candidates = candidates.exclude(pk=exclude_id)
+    for template in candidates.only("id", "name", "design", "reference", "categories"):
+        if sorted(set(template.categories or CATEGORIES)) == wanted and design_fingerprint(engine.template_design(template)) == target:
+            return template
+    return None
+
+
+class ReferenceGenerateView(APIView):
+    """Analyse a reference upload and create three editable draft variations from it."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        require_lead(request.user)
+        reference = get_object_or_404(CertificateReferenceDesign, pk=pk, is_archived=False)
+        from .certificate_reference_analysis import build_variations
+
+        try:
+            variations, extraction, _result = build_variations(reference)
+        except RuntimeError as error:
+            raise ValidationError({"detail": str(error)}) from error
+        created = []
+        for key, label, design in variations:
+            # regenerating from the same reference reuses its drafts; another reference gets its own
+            existing = find_identical(design, CATEGORIES)
+            if existing is not None and (existing.design or {}).get("meta", {}).get("source") != design.get("meta", {}).get("source"):
+                existing = None
+            if existing is None:
+                existing = CertificateTemplate.objects.create(
+                    name="{} — {}".format(reference.name, label)[:120],
+                    description="Generated from the reference upload “{}”.".format(reference.name)[:300],
+                    categories=list(CATEGORIES),
+                    design=design,
+                    created_by=request.user,
+                    updated_by=request.user,
+                )
+            created.append(dict(template_payload(existing, request.user), variation=key, variation_label=label))
+        return Response({"templates": created, "extraction": extraction}, status=status.HTTP_201_CREATED)

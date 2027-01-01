@@ -390,7 +390,7 @@ class HackathonSerializer(EventScheduleMixin, ManagedFieldsMixin, serializers.Mo
             "registration_opens_at", "registration_deadline", "problem_statement_reveal_at", "theme", "domain_selection_mode", "domains", "venue_or_mode", "banner", "banner_download",
             "eligibility", "participant_requirements", "prize_details", "rules", "min_team_size", "max_team_size",
             "allow_solo", "allow_teams", "registration_limit", "allow_team_changes_after_deadline",
-            "registration_fee_enabled", "registration_fee_per_person",
+            "registration_fee_enabled", "registration_fee_per_person", "solo_registration_fee",
             "problem_statements", "rounds",
             "is_published", "results_published", "created_by",
             "created_at", "updated_at",
@@ -432,6 +432,11 @@ class HackathonSerializer(EventScheduleMixin, ManagedFieldsMixin, serializers.Mo
             raise serializers.ValidationError({"registration_fee_per_person": "Enter a fee greater than zero when registration fees are enabled."})
         if fee < 0:
             raise serializers.ValidationError({"registration_fee_per_person": "Registration fee cannot be negative."})
+        solo_fee = attrs.get("solo_registration_fee", getattr(self.instance, "solo_registration_fee", None))
+        if solo_fee is not None and solo_fee < 0:
+            raise serializers.ValidationError({"solo_registration_fee": "The solo fee cannot be negative."})
+        if fee_enabled and solo_fee is not None and solo_fee <= 0:
+            raise serializers.ValidationError({"solo_registration_fee": "Enter a solo fee greater than zero, or leave it empty to use the per-person fee."})
         event_start = attrs.get("starts_at", getattr(self.instance, "starts_at", None))
         event_end = attrs.get("ends_at", getattr(self.instance, "ends_at", None))
         if minimum > maximum:
@@ -635,6 +640,44 @@ class TeamSerializer(serializers.ModelSerializer):
     selected_problem_statement = ProblemStatementSerializer(read_only=True)
     submissions = serializers.SerializerMethodField()
     payment = serializers.SerializerMethodField()
+    fee = serializers.SerializerMethodField()
+    roster = serializers.SerializerMethodField()
+    invitations = serializers.SerializerMethodField()
+
+    def _can_see_roster(self, instance):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            return False
+        return user.role == User.Role.LEAD or any(member.user_id == user.id for member in instance.memberships.all())
+
+    def get_fee(self, instance):
+        from .hackathon_registration import team_fee
+
+        return team_fee(instance)
+
+    def get_roster(self, instance):
+        """Confirmed members with their registration details (team members and Leads only)."""
+        if not self._can_see_roster(instance):
+            return []
+        from .hackathon_registration import participant_payload
+
+        registrations = {row.user_id: row for row in instance.registrations.all()}
+        rows = []
+        for member in instance.memberships.all():
+            details = participant_payload(registrations.get(member.user_id), member.user)
+            rows.append(dict(details, user_id=member.user_id, email=member.user.email,
+                             role="leader" if member.user_id == instance.leader_id else "member",
+                             status="confirmed", joined_at=member.joined_at,
+                             payment_status=getattr(registrations.get(member.user_id), "payment_status", "")))
+        return rows
+
+    def get_invitations(self, instance):
+        if not self._can_see_roster(instance):
+            return []
+        from .hackathon_registration import invitation_payload
+
+        return [invitation_payload(item) for item in instance.invitations.exclude(email="")]
 
     def get_selected_domain(self, instance):
         if not instance.selected_domain_id:
@@ -675,9 +718,12 @@ class TeamSerializer(serializers.ModelSerializer):
     def get_payment(self, instance):
         payment = getattr(instance, "payment", None)
         if payment is None:
+            from .hackathon_registration import charged_as, per_person_fee
+
+            count = instance.memberships.count()
             return {
                 "status": "awaiting_payment" if instance.hackathon.registration_fee_enabled else "confirmed",
-                "fee_per_person": str(instance.hackathon.registration_fee_per_person),
+                "fee_per_person": "{:.2f}".format(per_person_fee(instance.hackathon, charged_as(instance, instance.hackathon, count))),
                 "participant_count": instance.memberships.count(),
                 "amount_paise": None,
                 "order_ready": False,
@@ -694,7 +740,7 @@ class TeamSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Team
-        fields = ["id", "hackathon", "name", "leader", "memberships", "member_count", "selected_domains", "selected_domain", "selected_problem_statement", "submissions", "payment", "invite_code", "created_at"]
+        fields = ["id", "hackathon", "name", "participation_type", "leader", "memberships", "member_count", "selected_domains", "selected_domain", "selected_problem_statement", "submissions", "payment", "fee", "roster", "invitations", "invite_code", "created_at"]
         read_only_fields = ["id", "leader", "memberships", "member_count", "created_at"]
 
 
@@ -712,14 +758,20 @@ class HackathonCertificateSerializer(serializers.ModelSerializer):
     college = serializers.SerializerMethodField()
     event_start_date = serializers.SerializerMethodField()
     event_end_date = serializers.SerializerMethodField()
+    verify_url = serializers.SerializerMethodField()
 
     class Meta:
         model = HackathonCertificate
         fields = [
             "id", "certificate_id", "category", "hackathon", "team_name", "team_id",
-            "college", "event_start_date", "event_end_date", "issued_at",
+            "college", "event_start_date", "event_end_date", "issued_at", "verify_url",
         ]
         read_only_fields = fields
+
+    def get_verify_url(self, obj):
+        from .certificate_render import verify_url
+
+        return verify_url(obj.certificate_id)
 
     def get_college(self, obj):
         return "Gounthami Institute of Technology and Management for Women ( Autonomous )"
@@ -741,6 +793,8 @@ class CertificateSerializer(serializers.ModelSerializer):
     community_lead_signature_data = serializers.SerializerMethodField()
     community_member_signature_data = serializers.SerializerMethodField()
     signatories = serializers.SerializerMethodField()
+    # The same public verification address the certificate's QR code encodes.
+    verify_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Certificate
@@ -755,12 +809,17 @@ class CertificateSerializer(serializers.ModelSerializer):
             "hackathon_id", "bootcamp_id", "team_id", "team_name", "award_position",
             "event_start_date", "event_end_date",
             "created_at", "updated_at", "published_at", "revoked_at", "revoked_reason",
-            "renderer", "template_ref", "template_version",
+            "renderer", "template_ref", "template_version", "verify_url",
         ]
         read_only_fields = [
             "id", "certificate_id", "status", "created_at", "updated_at",
             "published_at", "revoked_at", "renderer", "template_ref", "template_version",
         ]
+
+    def get_verify_url(self, obj):
+        from .certificate_render import verify_url
+
+        return verify_url(obj.certificate_id)
 
     def get_recipient_user(self, obj):
         if not obj.recipient:
@@ -882,6 +941,7 @@ class HackathonRegistrationSerializer(serializers.ModelSerializer):
         fields = [
             "id", "user", "hackathon", "team_name", "team", "selected_domains",
             "payment_status", "registered_at", "submissions",
+            "participant_name", "participant_year", "participant_branch", "participant_college",
         ]
 
 

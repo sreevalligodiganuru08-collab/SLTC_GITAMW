@@ -3226,3 +3226,13 @@
 .hackathon-ended-panel > svg { color: #c99a35; }
 .hackathon-ended-panel .portal-secondary-button { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; }
 
+
+/* A certificate ID that opens its public verification page (same page as the QR code). */
+.certificate-verify-link { color: inherit; font-weight: 700; text-decoration: none; border-bottom: 1px dashed rgba(201, 154, 53, .8); overflow-wrap: anywhere; }
+.certificate-verify-link:hover, .certificate-verify-link:focus-visible { color: var(--navy, #102a52); border-bottom-style: solid; }
+
+/* Hackathon builder: one clear choice of participation mode. */
+.hackathon-participation-mode { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
+.hackathon-participation-mode legend { grid-column: 1 / -1; margin-bottom: 8px; padding: 0; font-weight: 700; color: #102a52; }
+.hackathon-participation-mode .hackathon-builder-toggle.is-selected { border-color: #102a52; background: #fbf8f1; box-shadow: inset 0 0 0 1px #102a52; }
+.hackathon-participation-mode input[type="radio"] { width: auto !important; min-height: 0 !important; margin-top: 3px; accent-color: #102a52; }

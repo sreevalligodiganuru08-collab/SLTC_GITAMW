@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, ArrowLeft, Copy, Download, Eye, FileUp, ImageUp, Pencil, Plus, RotateCcw, Search, Send, X } from 'lucide-react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, Archive, ArrowLeft, Copy, Download, Eye, EyeOff, FileUp, ImageUp, Pencil, Plus, RotateCcw, Search, Send, Sparkles, Trash2, Type, Wand2, X } from 'lucide-react'
+import './canvas/canvasEditor.css'
+
+const CanvasEditor = lazy(() => import('./canvas/CanvasEditor.jsx'))
 import { portalApi, portalBlob } from '../../lib/portalApi.js'
 import StatusBadge from '../StatusBadge.jsx'
 import '../../certificateTemplates.css'
@@ -54,8 +57,11 @@ export default function CertificateTemplates({ notify }) {
   const [statusTab, setStatusTab] = useState('active')
   const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
-  const [editing, setEditing] = useState(null) // null = library; {} = new; template = edit
+  const [editing, setEditing] = useState(null) // null = library; {} = new (classic form); template = edit
   const [viewing, setViewing] = useState(null)
+  const [creating, setCreating] = useState(false) // the new-template gallery
+  const [canvas, setCanvas] = useState(null) // { template, design } open in the visual editor
+  const [canvasOptions, setCanvasOptions] = useState(null)
 
   const say = useCallback((message, kind = 'success') => { if (notify) notify(message, kind) }, [notify])
 
@@ -96,11 +102,51 @@ export default function CertificateTemplates({ notify }) {
     }
   }
 
+  const loadCanvasOptions = async () => {
+    if (canvasOptions) return canvasOptions
+    const loaded = await portalApi('/api/certificate-canvas/options/')
+    setCanvasOptions(loaded)
+    return loaded
+  }
+
+  const edit = async (template) => {
+    if (template.format !== 'canvas') { setEditing(template); return }
+    try {
+      await loadCanvasOptions()
+      setCanvas({ template, design: template.design })
+    } catch (openError) {
+      say(openError.message, 'error')
+    }
+  }
+
+  const rename = async (template) => {
+    const next = window.prompt('Rename template', template.name)
+    if (next === null || !next.trim() || next.trim() === template.name) return
+    try {
+      await portalApi(`/api/certificate-templates/${template.id}/`, { method: 'PATCH', body: JSON.stringify({ name: next.trim().slice(0, 120) }) })
+      say('Template renamed.')
+      load()
+    } catch (renameError) {
+      say(renameError.message, 'error')
+    }
+  }
+
+  const remove = async (template) => {
+    if (!window.confirm(`Delete the draft “${template.name}”? This cannot be undone.`)) return
+    try {
+      await portalApi(`/api/certificate-templates/${template.id}/`, { method: 'DELETE' })
+      say(`“${template.name}” deleted.`)
+      load()
+    } catch (deleteError) {
+      say(deleteError.message, 'error')
+    }
+  }
+
   const duplicate = async (template) => {
     try {
       const copy = await portalApi(`/api/certificate-templates/${template.id}/duplicate/`, { method: 'POST', body: JSON.stringify({}) })
-      say(`“${copy.name}” created as a draft.`)
-      setEditing(copy)
+      say(copy.reused ? `An unedited copy already exists — opening “${copy.name}”.` : `“${copy.name}” created as a draft.`)
+      edit(copy)
       load()
     } catch (copyError) {
       say(copyError.message, 'error')
@@ -113,6 +159,36 @@ export default function CertificateTemplates({ notify }) {
     } catch (pdfError) {
       say(pdfError.message, 'error')
     }
+  }
+
+  if (canvas && canvasOptions) {
+    return (
+      <Suspense fallback={<div className="portal-loading-inline">Opening the editor…</div>}>
+      <CanvasEditor
+        key={canvas.template?.id || canvas.design?.meta?.design || 'new'}
+        template={canvas.template}
+        initialDesign={canvas.design}
+        options={canvasOptions}
+        say={say}
+        onSaved={(saved) => setCanvas((current) => (current ? { ...current, template: saved } : current))}
+        onClose={(saved) => { setCanvas(null); if (saved) load() }}
+      />
+      </Suspense>
+    )
+  }
+
+  if (creating) {
+    return (
+      <NewTemplateGallery
+        references={references}
+        say={say}
+        loadOptions={loadCanvasOptions}
+        onReferencesChanged={load}
+        onOpen={(template, design) => { setCreating(false); setCanvas({ template, design }); load() }}
+        onClassic={() => { setCreating(false); setEditing({}) }}
+        onClose={() => setCreating(false)}
+      />
+    )
   }
 
   if (editing && options) {
@@ -142,7 +218,7 @@ export default function CertificateTemplates({ notify }) {
             <option value="">All categories</option>
             {Object.entries(CATEGORY_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
-          <button type="button" className="portal-primary-button" disabled={!options} onClick={() => setEditing({})}><Plus size={16} /> New template</button>
+          <button type="button" className="portal-primary-button" disabled={!options} onClick={() => setCreating(true)}><Plus size={16} /> New template</button>
         </div>
       </div>
 
@@ -166,13 +242,19 @@ export default function CertificateTemplates({ notify }) {
                   <div><dt>Version</dt><dd>v{template.version}</dd></div>
                   <div><dt>Used for</dt><dd>{template.categories.map((key) => CATEGORY_LABELS[key]).join(', ') || 'All'}</dd></div>
                   <div><dt>Issued</dt><dd>{template.issued_count}</dd></div>
-                  <div><dt>Background</dt><dd>{template.reference ? 'Reference upload' : options?.builtins.find((item) => item.key === template.design.base)?.name || 'Built-in'}</dd></div>
+                  <div><dt>Design</dt><dd>{template.format === 'canvas' ? `Visual editor${template.design.meta?.source === 'reference' ? ' · from reference' : ''}` : template.reference ? 'Reference upload' : options?.builtins.find((item) => item.key === template.design.base)?.name || 'Built-in'}</dd></div>
                 </dl>
+                {template.status === 'draft' && template.publish_problems?.length > 0 && (
+                  <p className="ct-problems" title={template.publish_problems.join('\n')}><AlertTriangle size={14} /> {template.publish_problems[0]}{template.publish_problems.length > 1 ? ` (+${template.publish_problems.length - 1} more)` : ''}</p>
+                )}
                 <div className="ct-card-actions">
-                  {template.can_edit && template.status !== 'archived' && <button type="button" className="portal-secondary-button" onClick={() => setEditing(template)}><Pencil size={15} /> Edit</button>}
+                  {template.can_edit && template.status !== 'archived' && <button type="button" className="portal-secondary-button" onClick={() => edit(template)}><Pencil size={15} /> Edit</button>}
+                  {template.can_edit && template.status !== 'archived' && <button type="button" className="portal-secondary-button" onClick={() => rename(template)}><Type size={15} /> Rename</button>}
                   <button type="button" className="portal-secondary-button" onClick={() => duplicate(template)}><Copy size={15} /> Duplicate</button>
                   <button type="button" className="portal-secondary-button" onClick={() => testPdf(template)}><Download size={15} /> Test PDF</button>
-                  {template.can_edit && template.status === 'draft' && <button type="button" className="portal-primary-button" onClick={() => act(template, 'publish', `“${template.name}” is published and available on every certificate screen.`)}><Send size={15} /> Publish</button>}
+                  {template.can_edit && template.status === 'draft' && <button type="button" className="portal-primary-button" disabled={template.publish_problems?.length > 0} title={template.publish_problems?.join('\n') || ''} onClick={() => act(template, 'publish', `“${template.name}” is published and available on every certificate screen.`)}><Send size={15} /> Publish</button>}
+                  {template.can_edit && template.status === 'published' && <button type="button" className="portal-secondary-button" onClick={() => act(template, 'unpublish', `“${template.name}” moved back to drafts. Certificates already issued are unchanged.`)}><EyeOff size={15} /> Unpublish</button>}
+                  {template.can_edit && template.deletable && <button type="button" className="portal-secondary-button ct-danger" onClick={() => remove(template)}><Trash2 size={15} /> Delete</button>}
                   {template.can_edit && template.status !== 'archived' && <button type="button" className="portal-secondary-button" onClick={() => act(template, 'archive', `“${template.name}” archived. Certificates already issued with it are unchanged.`)}><Archive size={15} /> Archive</button>}
                   {template.can_edit && template.status === 'archived' && <button type="button" className="portal-secondary-button" onClick={() => act(template, 'restore', `“${template.name}” restored as a draft.`)}><RotateCcw size={15} /> Restore</button>}
                 </div>
@@ -583,6 +665,140 @@ function TemplateEditor({ template, options, references, onReferencesChanged, sa
           <p className="ct-muted">The QR code appears when the server’s SITE_URL is set. Student names shrink to fit their line and wrap rather than clip.</p>
         </aside>
       </div>
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------- new template: designs and reference variations
+
+function NewTemplateGallery({ references, say, loadOptions, onReferencesChanged, onOpen, onClassic, onClose }) {
+  const [options, setOptions] = useState(null)
+  const [error, setError] = useState('')
+  const [opening, setOpening] = useState('')
+  const [generating, setGenerating] = useState(null)
+  const [variations, setVariations] = useState(null) // { reference, templates, extraction }
+  const [sample, setSample] = useState('standard')
+
+  useEffect(() => {
+    loadOptions().then(setOptions).catch((loadError) => setError(loadError.message))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openDesign = async (design) => {
+    setOpening(design.key)
+    try {
+      const doc = await portalApi(`/api/certificate-canvas/designs/${design.key}/`)
+      onOpen(null, doc)
+    } catch (openError) {
+      say(openError.message, 'error')
+    } finally {
+      setOpening('')
+    }
+  }
+
+  const generate = async (reference) => {
+    setGenerating(reference.id)
+    try {
+      const result = await portalApi(`/api/certificate-references/${reference.id}/generate/`, { method: 'POST', body: JSON.stringify({}) })
+      setVariations({ reference, ...result })
+      say(`${result.templates.length} editable drafts created from “${reference.name}”.`)
+    } catch (generateError) {
+      say(generateError.message, 'error')
+    } finally {
+      setGenerating(null)
+    }
+  }
+
+  const activeReferences = references.filter((reference) => !reference.is_archived)
+
+  if (variations) {
+    const extraction = variations.extraction || {}
+    return (
+      <section className="cv-gallery">
+        <div className="ct-editor-head">
+          <button type="button" className="portal-secondary-button" onClick={() => setVariations(null)}><ArrowLeft size={16} /> Back</button>
+          <div><span className="portal-kicker">FROM YOUR REFERENCE</span><h3>Choose a variation of “{variations.reference.name}”</h3></div>
+        </div>
+        <div className="cv-extraction-summary">
+          <strong>What was taken from the upload</strong>
+          <ul>
+            {Object.entries(extraction).filter(([key]) => key !== 'notes').map(([key, value]) => <li key={key}>{key.replace(/_/g, ' ')}: <strong>{String(value)}</strong></li>)}
+            {(extraction.notes || []).map((note) => <li key={note}>{note}</li>)}
+          </ul>
+          <small className="ct-muted">The original file is kept unchanged. Each variation is a separate draft you can edit element by element; artwork that could not be separated stays as one locked background layer.</small>
+        </div>
+        <div className="cv-gallery-grid">
+          {variations.templates.map((template) => (
+            <button key={template.id} type="button" className="cv-design-card" onClick={() => onOpen(template, template.design)}>
+              <figure><img src={`${template.preview_url}&size=thumb`} alt="" loading="lazy" /></figure>
+              <div>
+                <span className="cv-badge">{template.variation_label || 'Variation'}</span>
+                <strong>{template.name}</strong>
+                <small>{template.publish_problems?.length ? `Needs attention: ${template.publish_problems[0]}` : 'Ready to publish · QR code, certificate ID and name in place'}</small>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  return (
+    <section className="cv-gallery">
+      <div className="ct-editor-head">
+        <button type="button" className="portal-secondary-button" onClick={onClose}><ArrowLeft size={16} /> Templates</button>
+        <div><span className="portal-kicker">NEW TEMPLATE</span><h3>Start from a design</h3></div>
+      </div>
+      {error && <div className="portal-alert portal-alert-error" role="alert"><span>{error}</span></div>}
+      <div className="cv-gallery-actions">
+        <p className="ct-muted">Every design opens in the visual editor with independent, editable elements, the verification QR code and the certificate ID.</p>
+        <label className="cv-mode"><span>Preview with</span>
+          <select value={sample} onChange={(event) => setSample(event.target.value)}>
+            <option value="standard">Sample details</option>
+            <option value="long">Long names &amp; titles</option>
+          </select>
+        </label>
+      </div>
+      {!options ? <div className="portal-loading-inline">Loading designs…</div> : (
+        <div className="cv-gallery-grid">
+          {options.designs.map((design) => (
+            <button key={design.key} type="button" className="cv-design-card" onClick={() => openDesign(design)} disabled={Boolean(opening)}>
+              <figure><img src={`${design.preview_url}?size=thumb${sample === 'long' ? '&sample=long' : ''}`} alt={`${design.label} certificate preview`} loading="lazy" /></figure>
+              <div>
+                <strong>{opening === design.key ? 'Opening…' : design.label}</strong>
+                <small>{design.description}</small>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <section className="ct-references">
+        <div className="ct-section-head">
+          <div><span className="portal-kicker">FROM A REFERENCE</span><h3>Turn your own certificate into editable designs</h3></div>
+          <ReferenceUpload say={say} onUploaded={() => onReferencesChanged()} compact />
+        </div>
+        <p className="ct-muted">Upload a PDF, PNG or JPEG. Its text, logos and colours are separated into layers and three variations are generated: as uploaded, modernised and premium.</p>
+        {activeReferences.length === 0 ? <p className="ct-muted">No reference designs uploaded yet.</p> : (
+          <div className="ct-reference-grid">
+            {activeReferences.map((reference) => (
+              <article key={reference.id} className="ct-reference">
+                <img src={reference.preview_url} alt="" loading="lazy" />
+                <div>
+                  <strong>{reference.name}</strong>
+                  <small>{reference.kind.toUpperCase()} · {reference.orientation}</small>
+                  <div className="ct-reference-actions">
+                    <button type="button" className="portal-small-button" disabled={generating !== null} onClick={() => generate(reference)}>
+                      <Wand2 size={14} /> {generating === reference.id ? 'Analysing…' : 'Generate variations'}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <p className="ct-muted"><Sparkles size={14} /> Prefer the earlier form-based layouts? <button type="button" className="ct-link-button" onClick={onClassic}>Use the classic template form</button>.</p>
     </section>
   )
 }

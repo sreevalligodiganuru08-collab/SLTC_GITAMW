@@ -139,3 +139,9 @@
 /* Keep the handle a round dot even where touch screens give buttons a minimum height. */
 /* (outranks the portal's small-screen 42px minimum for buttons) */
 .portal-shell .ct-stage button.ct-marker.ct-marker, .ct-stage .ct-marker { width: 16px; height: 16px; min-width: 0; min-height: 0; box-sizing: border-box; line-height: 0; }
+
+.ct-problems { display: flex; gap: 6px; align-items: flex-start; margin: 0; padding: 7px 9px; border-radius: 8px; background: #fff8e6; border: 1px solid rgba(201, 154, 53, .4); color: #6b4d0f; font-size: var(--type-meta, 12.5px); line-height: 1.4; }
+.ct-problems svg { flex: none; margin-top: 2px; }
+.ct-danger:hover { color: #a12727; border-color: rgba(161, 39, 39, .4); }
+.ct-link-button { border: 0; padding: 0; background: none; color: var(--navy, #102a52); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.cv-gallery .ct-editor-head { justify-content: flex-start; }

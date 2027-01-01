@@ -13,6 +13,7 @@ import StudentAttendance from './attendance/StudentAttendance.jsx'
 import { toLocalInput } from './attendance/format.js'
 import '../eventPortal.css'
 import StatusBadge from './StatusBadge.jsx'
+import CertificateIdLink from './certificates/CertificateIdLink.jsx'
 
 function formatDate(value) {
   if (!value) return 'To be announced'
@@ -594,7 +595,7 @@ export default function BootcampWorkspace({ bootcamps, registrations, activity, 
             <article className="ep-section" key={certificate.id}>
               <span className="portal-kicker">BOOTCAMP CERTIFICATE</span>
               <h4>{certificate.event_name}</h4>
-              <p className="ep-small">{certificate.recipient_name} · {certificate.certificate_id}</p>
+              <p className="ep-small">{certificate.recipient_name} · <CertificateIdLink certificate={certificate} /></p>
               <a className="portal-primary-button" href={`/api/general-certificates/${certificate.id}/download/`} target="_blank" rel="noreferrer"><Download size={15} /> Download</a>
             </article>
           ))}</div>

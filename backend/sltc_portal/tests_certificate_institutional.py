@@ -120,10 +120,14 @@ class InstitutionalDesignTests(TestCase):
                 self.assertNotIn("Head of the Department", text)
                 self.assertNotIn("Faculty Coordinator", text)
 
-    def test_no_qr_without_a_verification_address(self):
-        with self.settings(SITE_URL=""):
+    def test_qr_falls_back_to_the_portal_address(self):
+        with self.settings(SITE_URL="", CSRF_TRUSTED_ORIGINS=["http://127.0.0.1:5173"]):
             for key in INSTITUTIONAL:
                 with self.subTest(design=key):
+                    self.assertIn("Scan to verify", text_of(engine.render_pdf(engine.default_design(key), engine.sample_data())))
+        with self.settings(SITE_URL="", CSRF_TRUSTED_ORIGINS=[]):
+            for key in INSTITUTIONAL:
+                with self.subTest(design=key, address="none"):
                     self.assertNotIn("Scan to verify", text_of(engine.render_pdf(engine.default_design(key), engine.sample_data())))
 
     def test_long_names_and_events_stay_on_the_page_without_overlapping(self):

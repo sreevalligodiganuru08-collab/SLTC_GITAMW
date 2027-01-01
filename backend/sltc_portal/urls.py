@@ -6,7 +6,7 @@ from .push_views import (
 from .attendance_urls import urlpatterns as attendance_urlpatterns
 from .course_urls import urlpatterns as course_urlpatterns
 
-from . import certificate_templates
+from . import certificate_templates, hackathon_registration
 from .public_views import PublicHighlightsView
 from .views import (
     ActivityView,
@@ -108,6 +108,15 @@ urlpatterns = [
     path("certificate-templates/<int:pk>/publish/", certificate_templates.TemplateStatusView.as_view(action="publish"), name="certificate-template-publish"),
     path("certificate-templates/<int:pk>/archive/", certificate_templates.TemplateStatusView.as_view(action="archive"), name="certificate-template-archive"),
     path("certificate-templates/<int:pk>/restore/", certificate_templates.TemplateStatusView.as_view(action="restore"), name="certificate-template-restore"),
+    path("certificate-templates/<int:pk>/unpublish/", certificate_templates.TemplateStatusView.as_view(action="unpublish"), name="certificate-template-unpublish"),
+    path("certificate-references/<int:pk>/generate/", certificate_templates.ReferenceGenerateView.as_view(), name="certificate-reference-generate"),
+    path("certificate-canvas/options/", certificate_templates.CanvasOptionsView.as_view(), name="certificate-canvas-options"),
+    path("certificate-canvas/check/", certificate_templates.CanvasCheckView.as_view(), name="certificate-canvas-check"),
+    path("certificate-canvas/designs/<slug:key>/", certificate_templates.CanvasDesignView.as_view(), name="certificate-canvas-design"),
+    path("certificate-canvas/designs/<slug:key>/preview.png", certificate_templates.CanvasDesignPreviewView.as_view(), name="certificate-canvas-design-preview"),
+    path("certificate-canvas/fonts/<slug:key>.ttf", certificate_templates.CanvasFontView.as_view(), name="certificate-canvas-font"),
+    path("certificate-canvas/assets/", certificate_templates.CanvasAssetUploadView.as_view(), name="certificate-canvas-asset-upload"),
+    path("certificate-canvas/assets/<slug:kind>/<str:name>", certificate_templates.CanvasAssetView.as_view(), name="certificate-canvas-asset"),
     path("certificate-templates/<int:pk>/preview.png", certificate_templates.TemplatePreviewView.as_view(), name="certificate-template-preview"),
     path("certificate-templates/<int:pk>/test.pdf", certificate_templates.TemplateTestPdfView.as_view(), name="certificate-template-test-pdf"),
     path("certificate-references/", certificate_templates.ReferenceListView.as_view(), name="certificate-references"),
@@ -142,6 +151,12 @@ urlpatterns = [
     path("hackathons/<int:pk>/certificates/publish/", HackathonCertificateBulkPublishView.as_view(), name="hackathon-certificate-publish"),
     path("hackathons/teams/join/", TeamJoinView.as_view(), name="hackathon-team-join"),
     path("teams/<int:pk>/invite/", TeamInviteView.as_view(), name="hackathon-team-invite"),
+    path("teams/<int:pk>/invitations/", hackathon_registration.TeamInvitationsView.as_view(), name="hackathon-team-invitations"),
+    path("team-invitations/<int:pk>/resend/", hackathon_registration.TeamInvitationActionView.as_view(action="resend"), name="hackathon-invitation-resend"),
+    path("team-invitations/<int:pk>/revoke/", hackathon_registration.TeamInvitationActionView.as_view(action="revoke"), name="hackathon-invitation-revoke"),
+    path("hackathons/teams/invitation/", hackathon_registration.InvitationPreviewView.as_view(), name="hackathon-invitation-preview"),
+    path("hackathons/teams/invitation/decline/", hackathon_registration.InvitationDeclineView.as_view(), name="hackathon-invitation-decline"),
+    path("hackathon-registration/options/", hackathon_registration.RegistrationOptionsView.as_view(), name="hackathon-registration-options"),
     path("teams/<int:pk>/leave/", TeamLeaveView.as_view(), name="hackathon-team-leave"),
     path("teams/<int:pk>/leadership/", TeamLeadershipView.as_view(), name="hackathon-team-leadership"),
     path("teams/<int:pk>/payment/order/", TeamPaymentOrderView.as_view(), name="team-payment-order"),

@@ -41,6 +41,7 @@ gsap.registerPlugin(ScrollTrigger)
 // A scanned bootcamp session QR opens /?bootcamp_join=CODE. Keep the code through sign-in;
 // the portal joins the session once a student is signed in.
 const BOOTCAMP_JOIN_KEY = 'sltc-bootcamp-join'
+const HACKATHON_INVITE_KEY = 'sltc-hackathon-invite'
 
 export default function App() {
   const location = useLocation()
@@ -48,6 +49,20 @@ export default function App() {
   if (joinCode) {
     if (/^[A-Za-z0-9-]{1,16}$/.test(joinCode)) {
       try { sessionStorage.setItem(BOOTCAMP_JOIN_KEY, joinCode) } catch { /* private mode: the code can be typed instead */ }
+    }
+    return <Navigate to="/portal" replace />
+  }
+  // An emailed team invitation opens /hackathon-invite/<code>. Keep the code through sign-in;
+  // the Hackathons workspace then shows the team it is for and the join form.
+  const inviteMatch = location.pathname.match(/^\/hackathon-invite\/([^/]+)\/?$/)
+  if (inviteMatch) {
+    let code = ''
+    try { code = decodeURIComponent(inviteMatch[1]) } catch { code = '' }
+    if (/^[A-Za-z0-9_-]{8,120}$/.test(code)) {
+      try {
+        sessionStorage.setItem(HACKATHON_INVITE_KEY, code)
+        sessionStorage.setItem('sltc-open-tab', 'hackathons')
+      } catch { /* private mode: the code in the email can be typed instead */ }
     }
     return <Navigate to="/portal" replace />
   }
@@ -60,11 +75,13 @@ export default function App() {
     return <Navigate to="/portal" replace />
   }
   if (location.pathname === '/reset-password') return <PasswordResetPage />
-  const verifyMatch = location.pathname.match(/^\/verify-certificate\/([^/]+)\/?$/)
+  const verifyMatch = location.pathname.match(/^\/verify-certificate(?:\/([^/]*))?\/?$/)
   if (verifyMatch) {
+    let certificateId = ''
+    try { certificateId = decodeURIComponent(verifyMatch[1] || '') } catch { certificateId = verifyMatch[1] || '' }
     return (
       <Suspense fallback={null}>
-        <VerifyCertificatePage certificateId={decodeURIComponent(verifyMatch[1])} />
+        <VerifyCertificatePage certificateId={certificateId.trim()} />
       </Suspense>
     )
   }

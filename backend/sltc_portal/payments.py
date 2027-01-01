@@ -268,7 +268,18 @@ def _reconcile_saved_order(payment):
     return payment
 
 
-def create_or_reuse_order(team_id, user):
+class AmountChanged(APIException):
+    status_code = 409
+    default_detail = "The amount due has changed. Review the updated total before paying."
+    default_code = "amount_changed"
+
+
+def _check_expected(amount_paise, expected):
+    if expected is not None and int(expected) != int(amount_paise):
+        raise AmountChanged()
+
+
+def create_or_reuse_order(team_id, user, expected_amount_paise=None):
     """Create one team order, recovering ambiguous Order API responses by receipt."""
     _credentials()
     order_lookup_needed = False
@@ -288,6 +299,7 @@ def create_or_reuse_order(team_id, user):
             if existing:
                 if existing.status == TeamPayment.Status.SUCCESSFUL:
                     return existing, False
+                _check_expected(existing.amount_paise, expected_amount_paise)
                 if existing.status == TeamPayment.Status.REFUNDED:
                     raise ValidationError({"detail": "This team's registration payment was refunded."})
                 if not existing.razorpay_order_id:
@@ -310,20 +322,28 @@ def create_or_reuse_order(team_id, user):
             else:
                 if not hackathon.registration_fee_enabled:
                     raise ValidationError({"detail": "This hackathon does not require a registration payment."})
+                from .hackathon_registration import charged_as, per_person_fee, size_problem
+
+                # The amount comes from the confirmed members stored here (never from invitations
+                # or anything the browser sends); the roster locks once this record exists.
                 count = team.memberships.count()
-                is_allowed_solo = count == 1 and hackathon.allow_solo
-                if (count < hackathon.min_team_size and not is_allowed_solo) or count > hackathon.max_team_size:
-                    raise ValidationError({"detail": "The team must meet the configured minimum and maximum size before payment."})
+                problem = size_problem(team, hackathon, count)
+                if problem:
+                    raise ValidationError({"detail": "{} The team must meet the configured minimum and maximum size before payment.".format(problem)})
                 registrations = HackathonRegistration.objects.filter(team=team)
                 if registrations.count() != count:
                     raise ValidationError({"detail": "Team registration records are incomplete. Contact the hackathon Lead."})
-                amount = amount_to_paise(hackathon.registration_fee_per_person) * count
+                kind = charged_as(team, hackathon, count)
+                fee = per_person_fee(hackathon, kind)
+                charged = 1 if kind == Team.ParticipationType.SOLO else count
+                amount = amount_to_paise(fee) * charged
+                _check_expected(amount, expected_amount_paise)
                 payment = TeamPayment.objects.create(
                     hackathon=hackathon,
                     team=team,
                     paying_user=user,
-                    fee_per_person=hackathon.registration_fee_per_person,
-                    participant_count=count,
+                    fee_per_person=fee,
+                    participant_count=charged,
                     amount_paise=amount,
                     currency="INR",
                     status=TeamPayment.Status.PROCESSING,

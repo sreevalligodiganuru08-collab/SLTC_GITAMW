@@ -6,6 +6,7 @@ import SignatoryPicker from '../certificates/SignatoryPicker.jsx'
 import DesignPicker, { ServerCertificatePreview, useCertificateDesigns } from '../certificates/DesignPicker.jsx'
 import StatusBadge from '../StatusBadge.jsx'
 import { EmptyPanel, ProgressBar, cohortLabel, dayLabel, jsonBody, percentLabel, useCourseAction, useCourseData } from './courseUtils.jsx'
+import CertificateIdLink from '../certificates/CertificateIdLink.jsx'
 
 const CERT_LABELS = { draft: 'Draft', published: 'Issued', revoked: 'Revoked' }
 
@@ -34,7 +35,7 @@ function StudentCertificate({ course }) {
           <h3>{certificate.title}</h3>
           <p>Awarded to <strong>{certificate.recipient_name}</strong> for completing <strong>{certificate.event_name}</strong>.</p>
           <dl className="course-mini-facts">
-            <div><dt>Certificate ID</dt><dd>{certificate.certificate_id}</dd></div>
+            <div><dt>Certificate ID</dt><dd><CertificateIdLink certificate={certificate} /></dd></div>
             <div><dt>Issued on</dt><dd>{dayLabel(certificate.issue_date)}</dd></div>
             {certificate.department && <div><dt>Branch</dt><dd>{certificate.department}</dd></div>}
           </dl>
@@ -211,7 +212,7 @@ function LeadCertificates({ course, notify }) {
                 {list.map((certificate) => (
                   <tr key={certificate.id}>
                     <td><strong>{certificate.recipient_name}</strong><small>{[certificate.registration_number, certificate.department].filter(Boolean).join(' · ')}</small></td>
-                    <td><code>{certificate.certificate_id}</code></td>
+                    <td><code><CertificateIdLink certificate={certificate} /></code></td>
                     <td>{dayLabel(certificate.issue_date)}</td>
                     <td><StatusBadge className="course-tag" status={certificate.status === 'published' ? 'issued' : certificate.status} label={CERT_LABELS[certificate.status]} />{certificate.revoked_reason && <small>{certificate.revoked_reason}</small>}</td>
                     <td>

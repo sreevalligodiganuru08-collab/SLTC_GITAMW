@@ -283,6 +283,11 @@ def _institutional_default(base, orientation, preset):
 def normalize_design(raw, reference=None):
     """Return a complete, safe design from Lead input. Unknown keys are dropped."""
     raw = raw if isinstance(raw, dict) else {}
+    if raw.get("format") == "canvas":
+        # element-based designs from the visual editor (certificate_canvas.py)
+        from .certificate_canvas import normalize_canvas
+
+        return normalize_canvas(raw)
     orientation = raw.get("orientation") if raw.get("orientation") in DEFAULT_FIELDS else "landscape"
     if reference is not None:
         orientation = reference.orientation
@@ -391,9 +396,69 @@ SAMPLE_DATA = {
 }
 
 
+def public_site_url():
+    """The public address of the portal, used for certificate QR codes.
+
+    SITE_URL is the deployed address and always wins. Without it (local development) the
+    portal's own configured frontend address is used: the first trusted origin, which is where
+    /verify-certificate/ is served. A QR code is therefore never left off a certificate.
+    """
+    base = str(getattr(settings, "SITE_URL", "") or "").strip().rstrip("/")
+    if base:
+        return base
+    for origin in getattr(settings, "CSRF_TRUSTED_ORIGINS", None) or []:
+        origin = str(origin or "").strip().rstrip("/")
+        if origin.startswith(("http://", "https://")) and "*" not in origin:
+            return origin
+    return ""
+
+
 def verify_url(certificate_id):
-    base = str(getattr(settings, "SITE_URL", "") or "").rstrip("/")
-    return "{}/verify-certificate/{}".format(base, certificate_id) if base else ""
+    """The public verification page for one certificate; the QR code encodes exactly this."""
+    from urllib.parse import quote
+
+    base = public_site_url()
+    return "{}/verify-certificate/{}".format(base, quote(str(certificate_id), safe="-_")) if base and certificate_id else ""
+
+
+QR_MIN_PT = 56.0  # about 2 cm: comfortably scannable from print
+
+
+def draw_qr(page, url, left, bottom, size, dark="#000000"):
+    """Draw a real, scannable QR code for ``url`` with its white quiet zone.
+
+    ``left``/``bottom`` are ReportLab page coordinates of the square (quiet zone included).
+    Error correction is level M. The modules are always dark on white, whatever the design's
+    colours, so the code keeps its contrast.
+    """
+    from reportlab.graphics import renderPDF
+    from reportlab.graphics.barcode.qr import QrCodeWidget
+    from reportlab.graphics.shapes import Drawing
+    from reportlab.lib.colors import HexColor
+
+    if not url:
+        return False
+    size = max(float(size), QR_MIN_PT)
+    widget = QrCodeWidget(url, barLevel="M", barBorder=4)
+    widget.barFillColor = HexColor(dark if _is_dark(dark) else "#000000")
+    x0, y0, x1, y1 = widget.getBounds()
+    drawing = Drawing(size, size, transform=[size / (x1 - x0), 0, 0, size / (y1 - y0), 0, 0])
+    drawing.add(widget)
+    page.saveState()
+    page.setFillColor(HexColor("#FFFFFF"))
+    page.setFillAlpha(1)
+    page.rect(left, bottom, size, size, fill=1, stroke=0)
+    renderPDF.draw(drawing, page, left, bottom)
+    page.restoreState()
+    return True
+
+
+def _is_dark(hex_value):
+    value = str(hex_value or "").lstrip("#")
+    if len(value) != 6:
+        return False
+    r, g, b = (int(value[i:i + 2], 16) for i in (0, 2, 4))
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 90
 
 
 def _date_text(value):
@@ -1412,6 +1477,10 @@ def render_pdf(design, data):
     """Draw one certificate page and return the PDF bytes."""
     from reportlab.pdfgen import canvas
 
+    if isinstance(design, dict) and design.get("format") == "canvas":
+        from .certificate_canvas import render_canvas
+
+        return render_canvas(design, data)
     register_fonts()
     w, h = page_dimensions(design)
     reference = design.get("reference") if design.get("background") == "reference" else None
