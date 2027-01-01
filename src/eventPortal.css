@@ -10,19 +10,19 @@
 }
 .ep-section h3, .ep-section h4 { margin: 2px 0 0; color: #102a52; letter-spacing: -.01em; }
 .ep-section h3 { font-size: 21px; }
-.ep-section h4 { font-size: 17px; }
+.ep-section h4 { font-size: var(--type-sub); }
 .ep-section p { margin: 0; color: #465a78; line-height: 1.5; }
 .ep-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .ep-head > div:first-child { display: grid; gap: 3px; min-width: 0; }
 .ep-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ep-muted { color: #64718a; font-size: 14px; }
-.ep-small { font-size: 13px; color: #64718a; }
+.ep-small { font-size: var(--type-meta); color: #64718a; }
 
 /* Section tabs inside one event */
 .ep-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px; border: 1px solid rgba(16, 42, 82, .1); border-radius: 13px; background: #f8f5ec; }
 .ep-tabs button {
   min-height: 36px; padding: 0 14px; border: 1px solid transparent; border-radius: 9px;
-  color: #314762; background: transparent; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  color: #314762; background: transparent; font: inherit; font-size: var(--type-tab); font-weight: 700; cursor: pointer;
 }
 .ep-tabs button:hover { color: #102a52; background: rgba(255, 255, 255, .7); }
 .ep-tabs button.active { border-color: rgba(201, 154, 53, .45); color: #102a52; background: #fff; box-shadow: 0 4px 12px rgba(16, 42, 82, .07); }
@@ -31,14 +31,14 @@
 /* Stat cards */
 .ep-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .ep-stat { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid rgba(16, 42, 82, .09); border-radius: 12px; background: #fff; }
-.ep-stat span { color: #64718a; font-size: 13px; font-weight: 600; }
+.ep-stat span { color: #64718a; font-size: var(--type-meta); font-weight: 600; }
 .ep-stat strong { color: #102a52; font-size: 25px; letter-spacing: -.02em; }
 .ep-stat.gold { border-color: rgba(201, 154, 53, .35); background: #fdf8ea; }
 
 /* Badges */
 .ep-badge {
   display: inline-flex; align-items: center; gap: 5px; width: fit-content; padding: 3px 9px; border-radius: 999px;
-  color: #314762; background: #eef2f8; font-size: 12px; font-weight: 800; letter-spacing: .02em; text-transform: capitalize; white-space: nowrap;
+  color: #314762; background: #eef2f8; font-size: var(--type-min); font-weight: 800; letter-spacing: .02em; text-transform: capitalize; white-space: nowrap;
 }
 .ep-badge.published, .ep-badge.present, .ep-badge.used, .ep-badge.submitted, .ep-badge.eligible, .ep-badge.approved, .ep-badge.open, .ep-badge.passed { color: #24603f; background: #e6f3ea; }
 .ep-badge.draft, .ep-badge.pending, .ep-badge.awaiting_quiz, .ep-badge.in_progress { color: #7d5b17; background: #fbf1d8; }
@@ -53,10 +53,10 @@
 .ep-alert button { border: 0; color: inherit; background: none; cursor: pointer; }
 
 /* Fields */
-.ep-field { display: grid; gap: 6px; min-width: 0; color: #314762; font-size: 14px; font-weight: 700; }
+.ep-field { display: grid; gap: 6px; min-width: 0; color: #314762; font-size: var(--type-label); font-weight: 700; }
 .ep-field input, .ep-field select, .ep-field textarea, .ep-filters input, .ep-filters select {
   width: 100%; min-height: 40px; padding: 8px 11px; border: 1px solid rgba(16, 42, 82, .16); border-radius: 9px;
-  color: #102a52; background: #fff; font: inherit; font-size: 15px; font-weight: 500;
+  color: #102a52; background: #fff; font: inherit; font-size: var(--type-control); font-weight: 500;
 }
 .ep-field textarea { min-height: 80px; resize: vertical; }
 .ep-field input:focus, .ep-field select:focus, .ep-field textarea:focus, .ep-filters input:focus, .ep-filters select:focus { outline: 2px solid rgba(201, 154, 53, .5); outline-offset: 0; border-color: #c99a35; }
@@ -70,8 +70,8 @@
 
 /* Tables */
 .ep-table-wrap { overflow-x: auto; border: 1px solid rgba(16, 42, 82, .09); border-radius: 12px; background: #fff; }
-.ep-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.ep-table th { padding: 10px 12px; color: #64718a; background: #f8f5ec; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-align: left; text-transform: uppercase; white-space: nowrap; }
+.ep-table { width: 100%; border-collapse: collapse; font-size: var(--type-table); }
+.ep-table th { padding: 10px 12px; color: #64718a; background: #f8f5ec; font-size: var(--type-min); font-weight: 800; letter-spacing: .04em; text-align: left; text-transform: uppercase; white-space: nowrap; }
 .ep-table td { padding: 10px 12px; border-top: 1px solid rgba(16, 42, 82, .07); color: #243d5c; vertical-align: middle; }
 .ep-table td strong { display: block; color: #102a52; }
 .ep-table td small { display: block; color: #64718a; }
@@ -101,7 +101,7 @@
 .ep-poster-empty { display: grid; place-content: center; justify-items: center; gap: 6px; height: 100%; color: #eac66d; font-size: 13px; font-weight: 800; letter-spacing: .14em; }
 .ep-poster .ep-badge { position: absolute; top: 12px; left: 12px; background: rgba(255, 254, 250, .94); }
 .ep-event-body { display: grid; align-content: start; gap: 8px; padding: 16px 18px 18px; }
-.ep-event-body h3 { margin: 0; color: #102a52; font-size: 19px; }
+.ep-event-body h3 { margin: 0; color: #102a52; font-size: var(--type-card); }
 .ep-event-body p { margin: 0; color: #465a78; font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ep-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: #64718a; font-size: 13px; }
 .ep-meta span { display: inline-flex; align-items: center; gap: 5px; }
@@ -110,7 +110,7 @@
 /* Compact feedback card (student) */
 .ep-feedback-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 20px; border: 1px solid rgba(201, 154, 53, .3); border-radius: 14px; background: linear-gradient(135deg, #fffefa, #fbf6e9); }
 .ep-feedback-card > div { display: grid; gap: 4px; min-width: 0; }
-.ep-feedback-card h4 { margin: 0; color: #102a52; font-size: 17px; }
+.ep-feedback-card h4 { margin: 0; color: #102a52; font-size: var(--type-sub); }
 .ep-question { display: grid; gap: 9px; margin: 0; padding: 14px 16px; border: 1px solid rgba(16, 42, 82, .09); border-radius: 12px; background: #fff; }
 .ep-question legend { padding: 0 4px; color: #102a52; font-weight: 800; }
 .ep-question legend span { color: #b0532a; }
@@ -167,7 +167,7 @@
 /* Attendance: personal pass */
 .ep-pass { display: grid; justify-items: center; gap: 10px; padding: 20px; border: 1px solid rgba(201, 154, 53, .4); border-radius: 16px; background: #fff; text-align: center; }
 .ep-pass img { width: min(280px, 100%); height: auto; }
-.ep-pass .portal-kicker { font-size: 11px; }
+.ep-pass .portal-kicker { font-size: var(--type-min); }
 .ep-session-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid rgba(16, 42, 82, .09); border-radius: 12px; background: #fff; }
 .ep-session-row > div { display: grid; gap: 3px; min-width: 0; }
 .ep-scan-result { display: grid; gap: 4px; padding: 14px 16px; border-radius: 12px; }
@@ -182,7 +182,6 @@
   .ep-projector-body { grid-template-columns: 1fr; justify-items: center; text-align: center; }
   .ep-projector-qr img { width: min(78vw, 46vh); }
   .ep-modal { padding: 18px; border-radius: 14px; }
-  .ep-table { font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

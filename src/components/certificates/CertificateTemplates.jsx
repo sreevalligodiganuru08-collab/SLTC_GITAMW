@@ -11,9 +11,15 @@ import '../../certificateTemplates.css'
 const CATEGORY_LABELS = { course: 'Courses', bootcamp: 'Bootcamps', hackathon: 'Hackathons' }
 const STATUS_TABS = [['active', 'Active'], ['published', 'Published'], ['draft', 'Drafts'], ['archived', 'Archived']]
 const FIELD_LABELS = {
-  logo: 'SLTC logo', organization: 'Community & college', title: 'Certificate title', presented: '“Presented to” line',
+  logo: 'SLTC logo', organization: 'Community & college', title: 'Certificate title', event: 'Program / event name', presented: '“Presented to” line',
   name: 'Student name', description: 'Achievement, event & dates', signatures: 'Signatures', footer: 'Certificate ID & issue date', qr: 'Verification QR code',
 }
+// The institutional designs print both logos and the college header, and the event name on its own line.
+const INSTITUTIONAL_FIELD_LABELS = { logo: 'College emblem & SLTC logo', organization: 'College & department', description: 'Achievement & dates' }
+const isInstitutional = (design) => design?.layout === 'institutional'
+const fieldLabel = (key, design) => (isInstitutional(design) && INSTITUTIONAL_FIELD_LABELS[key]) || FIELD_LABELS[key] || key
+// Only the fields this design has (older designs have no separate event line).
+const designFields = (options, design) => options.fields.filter((key) => design.fields?.[key])
 const COLOR_LABELS = { background: 'Background', primary: 'Headings & frame', accent: 'Gold accent', text: 'Student name', muted: 'Body text' }
 const BORDER_LABELS = { double: 'Double rule', single: 'Single rule', thick: 'Bold frame', band: 'Side band', none: 'No border' }
 const PATTERN_LABELS = { none: 'None', dots: 'Dotted corners', grid: 'Technology grid', rays: 'Royal corners', waves: 'Ribbons' }
@@ -314,7 +320,8 @@ function TemplateEditor({ template, options, references, onReferencesChanged, sa
   const chooseBase = (base) => {
     // A new base brings its own colours, frame and layout; fonts and the chosen orientation stay.
     const fresh = structuredClone(options.defaults[base][design.orientation === 'portrait' ? 'portrait' : 'landscape'])
-    setDesign((current) => ({ ...fresh, fonts: current.fonts, logo: current.logo, qr: current.qr }))
+    // the institutional designs bring their own font pairing
+    setDesign((current) => ({ ...fresh, fonts: isInstitutional(fresh) || isInstitutional(current) ? fresh.fonts : current.fonts, logo: current.logo, qr: current.qr }))
   }
 
   const chooseOrientation = (orientation) => {
@@ -487,6 +494,9 @@ function TemplateEditor({ template, options, references, onReferencesChanged, sa
                 <label key={key}><input type="color" value={design.colors[key] || '#102A52'} onChange={(event) => set(['colors', key], event.target.value.toUpperCase())} />{label}</label>
               ))}
             </div>
+            {isInstitutional(design) ? (
+              <p className="ct-muted">This design has its own frame and ornaments. Colours and fonts can be changed; the border style is part of the design.</p>
+            ) : (<>
             <div className="ct-row">
               <label>Border<select value={design.border} onChange={(event) => set(['border'], event.target.value)}>{options.borders.map((key) => <option key={key} value={key}>{BORDER_LABELS[key]}</option>)}</select></label>
               <label>Decoration<select value={design.decorations.pattern} onChange={(event) => set(['decorations', 'pattern'], event.target.value)}>{options.patterns.map((key) => <option key={key} value={key}>{PATTERN_LABELS[key]}</option>)}</select></label>
@@ -494,7 +504,10 @@ function TemplateEditor({ template, options, references, onReferencesChanged, sa
             <div className="ct-checks">
               <label><input type="checkbox" checked={design.decorations.corners} onChange={(event) => set(['decorations', 'corners'], event.target.checked)} />Corner flourishes</label>
               <label><input type="checkbox" checked={design.decorations.seal} onChange={(event) => set(['decorations', 'seal'], event.target.checked)} />SLTC seal</label>
-              <label><input type="checkbox" checked={design.logo} onChange={(event) => set(['logo'], event.target.checked)} />SLTC logo</label>
+            </div>
+            </>)}
+            <div className="ct-checks">
+              <label><input type="checkbox" checked={design.logo} onChange={(event) => set(['logo'], event.target.checked)} />{isInstitutional(design) ? 'Logos' : 'SLTC logo'}</label>
               <label><input type="checkbox" checked={design.qr} onChange={(event) => set(['qr'], event.target.checked)} />Verification QR</label>
             </div>
           </fieldset>
@@ -514,12 +527,12 @@ function TemplateEditor({ template, options, references, onReferencesChanged, sa
             <legend>Fields &amp; placement</legend>
             <p className="ct-muted">Drag a gold handle on the preview (hover or focus it to see its field; arrow keys nudge it), or set positions here as a percent of the page from the left and top.</p>
             <div className="ct-fields">
-              {options.fields.map((key) => {
+              {designFields(options, design).map((key) => {
                 const spec = design.fields[key]
                 const isBox = key === 'logo' || key === 'qr'
                 return (
                   <div key={key} className={`ct-field${spec.visible ? '' : ' is-hidden'}`}>
-                    <label className="ct-field-name"><input type="checkbox" checked={spec.visible} onChange={(event) => set(['fields', key, 'visible'], event.target.checked)} />{FIELD_LABELS[key]}</label>
+                    <label className="ct-field-name"><input type="checkbox" checked={spec.visible} onChange={(event) => set(['fields', key, 'visible'], event.target.checked)} />{fieldLabel(key, design)}</label>
                     <label>Left %<input type="number" min="2" max="98" step="0.5" value={Math.round(spec.x * 1000) / 10} onChange={(event) => set(['fields', key, 'x'], Number(event.target.value) / 100)} /></label>
                     <label>Top %<input type="number" min="2" max="98" step="0.5" value={Math.round(spec.y * 1000) / 10} onChange={(event) => set(['fields', key, 'y'], Number(event.target.value) / 100)} /></label>
                     {isBox
@@ -553,7 +566,7 @@ function TemplateEditor({ template, options, references, onReferencesChanged, sa
             onPointerCancel={endDrag}
           >
             {preview ? <img src={preview} alt="Certificate preview with sample details" draggable={false} /> : <div className="ct-stage-empty"><ImageUp size={22} /> Rendering preview…</div>}
-            {preview && showMarkers && options.fields.filter((key) => design.fields[key].visible && (key !== 'logo' || design.logo) && (key !== 'qr' || design.qr)).map((key) => (
+            {preview && showMarkers && designFields(options, design).filter((key) => design.fields[key].visible && (key !== 'logo' || design.logo) && (key !== 'qr' || design.qr)).map((key) => (
               <button
                 key={key}
                 type="button"
@@ -561,9 +574,9 @@ function TemplateEditor({ template, options, references, onReferencesChanged, sa
                 className={`ct-marker ${key === 'logo' || key === 'qr' ? 'is-box' : 'is-text'}${dragging === key ? ' is-dragging' : ''}`}
                 style={handleStyle(key)}
                 onKeyDown={(event) => onMarkerKey(event, key)}
-                aria-label={`Move ${FIELD_LABELS[key]} (drag, or use the arrow keys)`}
-                title={FIELD_LABELS[key]}
-              ><Eye size={11} aria-hidden="true" /><span>{FIELD_LABELS[key]}</span></button>
+                aria-label={`Move ${fieldLabel(key, design)} (drag, or use the arrow keys)`}
+                title={fieldLabel(key, design)}
+              ><Eye size={11} aria-hidden="true" /><span>{fieldLabel(key, design)}</span></button>
             ))}
           </div>
           {previewError && <p className="portal-error" role="alert">{previewError}</p>}

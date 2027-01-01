@@ -7,6 +7,7 @@ from .attendance_urls import urlpatterns as attendance_urlpatterns
 from .course_urls import urlpatterns as course_urlpatterns
 
 from . import certificate_templates
+from .public_views import PublicHighlightsView
 from .views import (
     ActivityView,
     AnalyticsView,
@@ -86,6 +87,7 @@ from .feedback_views import (
 
 urlpatterns = [
     path("auth/csrf/", CsrfView.as_view(), name="csrf"),
+    path("public/highlights/", PublicHighlightsView.as_view(), name="public-highlights"),
     path("auth/register/", RegisterView.as_view(), name="register"),
     path("auth/login/", LoginView.as_view(), name="login"),
     path("auth/password-reset/", PasswordResetRequestView.as_view(), name="password-reset"),

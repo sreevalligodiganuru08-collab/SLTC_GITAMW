@@ -1,0 +1,173 @@
+/*
+ * SLTC typography system: one type scale for the public website, the Student Portal and the
+ * Lead Portal. Every size in the app should come from these tokens; portal.css keeps its
+ * --portal-type-* names as aliases of them.
+ *
+ * The page renders at its real size (no page zoom), so a token is exactly what people see.
+ * Nothing in the UI goes below --type-min except a few miniatures that imitate printed
+ * artwork (certificate thumbnails, poster placeholders) and count bubbles.
+ *
+ * This file only sets sizes, plus a few contrast and spacing fixes that larger text needs.
+ * Generated certificates (PDF/PNG) are drawn by the backend and the certificate canvas
+ * preview scales with its own container, so neither is affected by these tokens.
+ *
+ * Loaded after the other global stylesheets (see main.jsx). The `html` prefix lets these rules
+ * win over the portal stylesheets that load later with their lazy chunks.
+ */
+
+:root {
+  /* headings */
+  --type-page: clamp(32px, 1.1vw + 19px, 38px);      /* page titles (h1) */
+  --type-section: clamp(26px, 0.5vw + 19px, 30px);   /* section, editor and workspace titles */
+  --type-panel: 23px;                                /* dashboard panel headings */
+  --type-card: 21px;                                 /* card headings */
+  --type-sub: 18px;                                  /* subheadings */
+  --type-stat: 32px;                                 /* dashboard metric values */
+
+  /* reading text and controls */
+  --type-body: 16px;      /* paragraphs, descriptions, rich text */
+  --type-control: 16px;   /* text typed into inputs, selects, textareas */
+  --type-label: 15px;     /* form labels */
+  --type-button: 15.5px;  /* buttons */
+  --type-button-sm: 14px; /* compact buttons inside tables and toolbars */
+  --type-nav: 15.5px;     /* sidebar navigation */
+  --type-tab: 15px;       /* tabs and sub-tabs */
+  --type-table: 15px;     /* table cells */
+  --type-support: 15px;   /* supporting text: list rows, names, facts, links */
+
+  /* small print */
+  --type-meta: 14px;        /* metadata, hints, dates, validation messages */
+  --type-table-head: 13px;  /* table headers (uppercase, letter-spaced) */
+  --type-badge: 13px;       /* badges and status labels */
+  --type-kicker: 13px;      /* uppercase eyebrow labels */
+  --type-min: 13px;         /* the smallest text anywhere in the UI */
+}
+
+@media (max-width: 900px) {
+  :root {
+    --type-page: 30px;
+    --type-section: 24px;
+    --type-panel: 22px;
+    --type-card: 20px;
+    --type-stat: 29px;
+  }
+}
+
+@media (max-width: 600px) {
+  /* Headings step down on phones; reading text, labels and controls keep their size. */
+  :root {
+    --type-page: 28px;
+    --type-section: 22px;
+    --type-panel: 20px;
+    --type-card: 19px;
+    --type-sub: 17px;
+    --type-stat: 27px;
+  }
+}
+
+/* A bare <small> defaults to "smaller" (about 83% of its parent). Keep it readable; any rule
+   that sizes a specific small element still wins (this has the lowest possible specificity). */
+:where(html) small { font-size: max(var(--type-min), 0.875em); }
+
+/* ---------- Shared portal pieces ---------- */
+html body .status-badge,
+html .portal-status-badge { font-size: var(--type-badge); }
+html :is(.portal-error, .portal-success, .portal-field-hint, .password-strength small) { font-size: var(--type-meta); }
+html .portal-shell input::placeholder,
+html .portal-shell textarea::placeholder { color: #6b7488; opacity: 1; }
+html .portal-shell :is(input, select, textarea):disabled { color: #4a556b; -webkit-text-fill-color: #4a556b; }
+/* long placeholders in narrow search boxes end with an ellipsis instead of a cut-off word */
+html .portal-shell input { text-overflow: ellipsis; }
+
+/* Tables: every portal table, whatever its own class */
+html .portal-shell table td { font-size: var(--type-table); }
+html .portal-shell table th { font-size: var(--type-table-head); }
+html :is(.course-table td small, .tracking-table td small, .course-table-progress small) { font-size: var(--type-meta); }
+html .certificate-status { font-size: var(--type-badge); }
+/* Wide Lead tables: tighter cells so every column, including actions, stays in view. */
+html .course-table :is(th, td) { padding-inline: 8px; }
+html .portal-shell td :is(.portal-primary-button, .portal-secondary-button, .portal-small-button) {
+  font-size: var(--type-button-sm);
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+/* Card stats and fact strips */
+html :is(.hackathon-management-facts, .hackathon-listing-stats, .hackathon-overview-stats, .certificate-stat-grid) :is(small, span) { font-size: var(--type-meta); }
+html .hackathon-listing-stats strong { font-size: var(--type-support); }
+html :is(.hackathon-management-meta strong, .course-facts dt, .course-mini-facts dt) { font-size: var(--type-kicker); }
+html :is(.hackathon-listing-dates, .hackathon-event-facts, .hackathon-round-list) { font-size: var(--type-support); }
+html .hackathon-event-facts strong { font-size: var(--type-meta); }
+
+/* Hackathon cards, phase strips and team views */
+html :is(.hackathon-phase-band span, .hackathon-phase-band strong, .hackathon-phase-inline small) { font-size: var(--type-meta); }
+html .hackathon-phase-band > svg + span { margin-left: 0; opacity: .95; }
+html .hackathon-listing-domains > strong { font-size: var(--type-kicker); }
+html :is(.hackathon-listing-domains > div span, .hackathon-team-members span, .hackathon-team-members small) { font-size: var(--type-meta); }
+html .hackathon-team-filters label { font-size: var(--type-meta); }
+html :is(.hackathon-team-points-heading small, .hackathon-team-points li small, .hackathon-team-points li b) { font-size: var(--type-meta); }
+html :is(.hackathon-submission-review, .hackathon-submission-score) > span { font-size: var(--type-kicker); }
+html :is(.hackathon-join-panel > div span, .hackathon-invite-result span, .hackathon-create-team-panel p, .hackathon-round-entry > p, .hackathon-submission-feedback, .hackathon-file-link, .portal-file-link) { font-size: var(--type-support); }
+html :is(.hackathon-create-team-panel label, .hackathon-round-entry label, .hackathon-problem-form label, .hackathon-certificate-issuer label) { font-size: var(--type-label); }
+html .hackathon-leaderboard-row { font-size: var(--type-table); }
+html .hackathon-leaderboard-row.header { font-size: var(--type-table-head); }
+html :is(.hackathon-certificate-list small, .hackathon-notification-list p, .hackathon-notification-list small) { font-size: var(--type-meta); }
+html :is(.lead-review-round-tile > small, .lead-review-round-tile > span:not(.lead-round-number):not(.lead-review-round-open), .lead-round-team-lead, .lead-round-team-time, .lead-round-publish-panel > div > span) { font-size: var(--type-meta); }
+html :is(.hackathon-submission-field-top > span, .hackathon-submission-required small, .lead-resubmission-option small, .portal-rubric-grid label, .hackathon-transfer-lead) { font-size: var(--type-meta); }
+html .hackathon-builder-progress button { font-size: var(--type-meta); }
+html .hackathon-builder-banner-figure figcaption { font-size: var(--type-meta); }
+
+/* Courses */
+html :is(.course-tag, .course-mode-tag, .course-role-tag, .course-chat-flag) { font-size: var(--type-badge); }
+html :is(.course-chat-bubble header time, .course-chat-composer-actions small, .course-file-grid small, .course-comment > small, .course-review-list ul li em) { font-size: var(--type-meta); }
+html :is(.module-picker, .module-summary-stats dt, .module-requirement-copy small, .tracking-module-list small, .learner-module-strip li, .course-list-stats span, .course-subtabs button span) { font-size: var(--type-meta); }
+
+/* Bootcamps and event pages */
+html .ep-badge { font-size: var(--type-badge); }
+html :is(.ep-field small, .ep-pass .portal-kicker) { font-size: var(--type-meta); }
+html :is(.bootcamp-meta, .bootcamp-seats, .bootcamp-topic-list span, .bootcamp-registration-status, .bootcamp-feedback-list article div span, .bootcamp-card-banner div) { font-size: var(--type-meta); }
+html .bootcamp-eyebrow { font-size: var(--type-kicker); }
+
+/* Feedback forms and analytics */
+html :is(.hackathon-feedback-stats span, .hackathon-feedback-analytics-grid article > span, .hackathon-feedback-distribution > div, .hackathon-feedback-status, .hackathon-feedback-question-actions button) { font-size: var(--type-meta); }
+html :is(.hackathon-feedback-field, .hackathon-feedback-required, .hackathon-feedback-response-modal > p) { font-size: var(--type-label); }
+html :is(.portal-data-chart > p, .portal-data-bar-row) { font-size: var(--type-meta); }
+
+/* Certificates (the Lead tools, not the certificate artwork) */
+html .certificate-form-grid label { font-size: var(--type-label); }
+html :is(.certificate-selected-list span, .certificate-selected-count, .certificate-template-card small) { font-size: var(--type-meta); }
+html .certificate-template-card strong { font-size: var(--type-support); }
+html :is(.event-certificate-signatures > p, .event-certificate-signature-upload, .event-certificate-signature-upload input, .event-certificate-signature-status, .event-certificate-preview-note, .event-certificate-selection-actions strong) { font-size: var(--type-meta); }
+html .event-certificate-signatures legend { font-size: var(--type-label); }
+html .signatory-picker > p { font-size: var(--type-support); }
+html :is(.signatory-choice strong, .signatory-card-head strong) { font-size: var(--type-support); }
+html :is(.signatory-choice small, .signatory-card label, label.signatory-upload) { font-size: var(--type-meta); }
+html :is(.signatory-optional, .signatory-required) { font-size: var(--type-kicker); }
+
+/* Notifications and pop-ups */
+html .notif-text strong { font-size: var(--type-support); }
+html :is(.notif-text > span, .notif-empty p, .notif-popover .notif-filter button, .notif-popover .notif-list .notif-item) { font-size: var(--type-meta); }
+html :is(.notif-text small, .notif-head small, .notif-popover .notif-head .notif-markall) { font-size: var(--type-min); }
+html :is(.action-toast-body span, .push-toast-body span) { font-size: var(--type-support); }
+html :is(.push-toast-body em, .push-settings-head small, .push-settings-message, .push-settings-label, .push-settings .push-try button, .push-settings .push-toggle) { font-size: var(--type-meta); }
+
+/* Event countdown dock: a compact floating widget, so it uses the small end of the scale. */
+html .cd-title { font-size: var(--type-min); }
+html .cd-when { font-size: var(--type-min); color: rgba(255,254,250,.72); }
+html .cd-featured-meta { font-size: var(--type-min); color: rgba(255,254,250,.78); }
+html .cd-tile small { font-size: 11px; letter-spacing: .08em; } /* unit under each number: fixed tile width */
+html .cd-row-copy strong { font-size: var(--type-meta); }
+html .cd-row-copy small { font-size: var(--type-min); color: rgba(255,254,250,.72); }
+html .cd-row .status-badge { font-size: var(--type-min); }
+html :is(.cd-toggle, .cd-pill, .cd-pill-more) { font-size: var(--type-min); }
+@media (max-width: 760px) { html .cd-tile small { font-size: 10.5px; letter-spacing: .05em; } }
+@media (max-width: 360px) { html .cd-tile small { font-size: 10px; letter-spacing: .03em; } }
+
+/* ---------- Login, registration and password pages ---------- */
+/* The login dialog opens from the homepage; the password-reset page reuses its styles. */
+html .login-modal label { font-size: var(--type-label); }
+html .login-modal input { font-size: var(--type-control); }
+html .login-modal .muted { font-size: var(--type-support); }
+html .login-status { font-size: var(--type-meta); }
+html .role-switch button { font-size: var(--type-button); }
+html .login-submit { font-size: var(--type-button); }

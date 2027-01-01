@@ -23,7 +23,7 @@ html .status-badge {
   display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%;
   padding: 3px 9px 3px 8px; border: 1px solid var(--sb-line); border-radius: 999px;
   color: var(--sb-text); background: var(--sb-bg); box-shadow: none;
-  font-size: 12px; font-weight: 700; letter-spacing: .01em; line-height: 1.35; text-transform: none; white-space: nowrap; vertical-align: middle;
+  font-size: var(--type-min); font-weight: 700; letter-spacing: .01em; line-height: 1.35; text-transform: none; white-space: nowrap; vertical-align: middle;
 }
 html .status-badge::before, html .status-badge::after { content: none; }
 html .status-badge > svg { flex: 0 0 auto; color: var(--sb-fg); }
@@ -43,7 +43,7 @@ html .status-badge.tone-live .status-badge-dot { animation: status-badge-pulse 1
 @keyframes status-badge-pulse { 0% { box-shadow: 0 0 0 0 rgba(22,140,131,.45); } 70% { box-shadow: 0 0 0 5px rgba(22,140,131,0); } 100% { box-shadow: 0 0 0 0 rgba(22,140,131,0); } }
 
 /* On a poster image the same light badge gets a soft shadow so it stays legible. */
-html :is(.hackathon-listing-banner-wrap, .ep-poster, .portal-hackathon-poster, .ep-card-media, .course-card-media) > .status-badge.status-badge { padding: 4px 11px 4px 9px; border-color: var(--sb-line); color: var(--sb-text); background: var(--sb-bg); box-shadow: 0 4px 12px rgba(7,27,58,.18); font-size: 12.5px; }
+html :is(.hackathon-listing-banner-wrap, .ep-poster, .portal-hackathon-poster, .ep-card-media, .course-card-media) > .status-badge.status-badge { padding: 4px 11px 4px 9px; border-color: var(--sb-line); color: var(--sb-text); background: var(--sb-bg); box-shadow: 0 4px 12px rgba(7,27,58,.18); font-size: var(--type-min); }
 
-@media (max-width: 520px) { html .status-badge { font-size: 11.5px; padding: 2px 8px 2px 7px; } }
+@media (max-width: 520px) { html .status-badge { font-size: var(--type-min); padding: 2px 8px 2px 7px; } }
 @media (prefers-reduced-motion: reduce) { html .status-badge-dot { animation: none !important; } }

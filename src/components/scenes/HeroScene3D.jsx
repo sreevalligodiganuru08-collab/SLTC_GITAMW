@@ -1,64 +1,58 @@
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Canvas, useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import * as THREE from 'three'
 
-function EllipticalOrbit({ radiusX, radiusY, rotation, rotationSpeed, particleSpeed, color, opacity, reducedMotion }) {
-  const orbitRef = useRef()
-  const particleRefs = useRef([])
-  const ringGeometry = useMemo(() => new THREE.TorusGeometry(1, 0.006, 6, 240), [])
+// Ambient layer behind the hero logo: a few soft gold and ivory specks drifting slowly around
+// the disc. The orbit line and the four activity symbols are drawn in HTML (HeroPlanets), so
+// they line up exactly with the logo disc at every screen size.
+const SPECKS = 22
+
+// Small deterministic hash so the specks land in the same places on every load.
+const hash = (n) => {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453
+  return x - Math.floor(x)
+}
+
+function AmbientSpecks({ reducedMotion }) {
+  const groupRef = useRef()
+  const specks = useMemo(
+    () => Array.from({ length: SPECKS }, (_, index) => {
+      const angle = hash(index) * Math.PI * 2
+      const distance = 1.9 + hash(index + 40) * 0.9
+      return {
+        position: [Math.cos(angle) * distance, Math.sin(angle) * distance, (hash(index + 80) - 0.5) * 0.6],
+        size: 0.014 + hash(index + 120) * 0.02,
+        gold: index % 3 !== 0,
+      }
+    }),
+    [],
+  )
 
   useFrame((state) => {
-    const elapsed = state.clock.elapsedTime
-    if (orbitRef.current && !reducedMotion) {
-      orbitRef.current.rotation.z = elapsed * rotationSpeed
-    }
-
-    particleRefs.current.forEach((particle, index) => {
-      if (!particle) return
-      const angle = reducedMotion ? index * Math.PI : elapsed * particleSpeed + index * Math.PI
-      particle.position.set(radiusX * Math.cos(angle), radiusY * Math.sin(angle), 0.012)
-    })
+    if (!groupRef.current || reducedMotion) return
+    // Same anticlockwise direction as the orbiting symbols, much slower.
+    groupRef.current.rotation.z = state.clock.elapsedTime * 0.025
   })
 
   return (
-    <group rotation={rotation}>
-      <group ref={orbitRef}>
-        <mesh geometry={ringGeometry} scale={[radiusX, radiusY, 1]}>
+    <group ref={groupRef}>
+      {specks.map((speck, index) => (
+        <mesh key={index} position={speck.position}>
+          <sphereGeometry args={[speck.size, 10, 10]} />
           <meshBasicMaterial
-            color={color}
+            color={speck.gold ? '#C99A35' : '#F5D98E'}
             transparent
-            opacity={opacity}
+            opacity={speck.gold ? 0.45 : 0.7}
             depthWrite={false}
             toneMapped={false}
           />
         </mesh>
-        {[0, 1].map((index) => (
-          <mesh
-            key={index}
-            ref={(node) => {
-              particleRefs.current[index] = node
-            }}
-          >
-            <sphereGeometry args={[0.032, 12, 12]} />
-            <meshBasicMaterial
-              color={index === 0 ? '#F5D98E' : '#FFFFFF'}
-              transparent
-              opacity={0.9}
-              toneMapped={false}
-            />
-          </mesh>
-        ))}
-      </group>
+      ))}
     </group>
   )
 }
 
 function HeroStudioRig({ reducedMotion }) {
   const rigRef = useRef()
-  const size = useThree((state) => state.size)
-  const aspect = size.width / Math.max(size.height, 1)
-  const radiusScale = size.height < 340 ? 2.7 : size.height < 450 ? 2.56 : 2.6
-  const radius = radiusScale * Math.min(1, aspect)
 
   useFrame((state) => {
     if (!rigRef.current || reducedMotion) return
@@ -70,26 +64,7 @@ function HeroStudioRig({ reducedMotion }) {
 
   return (
     <group ref={rigRef} position={[0, 0, -0.3]}>
-      <EllipticalOrbit
-        radiusX={radius}
-        radiusY={radius}
-        rotation={[0.28, 0, 0]}
-        rotationSpeed={0.035}
-        particleSpeed={0.22}
-        color="#C99A35"
-        opacity={0.5}
-        reducedMotion={reducedMotion}
-      />
-      <EllipticalOrbit
-        radiusX={radius}
-        radiusY={radius}
-        rotation={[-0.28, 0, Math.PI / 2]}
-        rotationSpeed={-0.027}
-        particleSpeed={-0.17}
-        color="#18365D"
-        opacity={0.36}
-        reducedMotion={reducedMotion}
-      />
+      <AmbientSpecks reducedMotion={reducedMotion} />
     </group>
   )
 }

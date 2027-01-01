@@ -18,7 +18,7 @@
 .verify-details { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; margin: 14px 0 0; padding: 20px; border-radius: 14px; background: #fff; border: 1px solid rgba(16, 42, 82, .1); text-align: left; }
 .verify-details div { display: grid; gap: 3px; min-width: 0; }
 .verify-details .is-wide { grid-column: 1 / -1; }
-.verify-details dt { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #8a6a22; }
+.verify-details dt { font-size: var(--type-min); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #8a6a22; }
 .verify-details dd { margin: 0; font-size: 16px; color: #102a52; overflow-wrap: anywhere; }
 .verify-details code { font-size: 15px; font-weight: 700; letter-spacing: .03em; }
 .verify-footer { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; padding-top: 16px; border-top: 1px solid rgba(16, 42, 82, .1); font-size: 13px; color: #5a6478; }

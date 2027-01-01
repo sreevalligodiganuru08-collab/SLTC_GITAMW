@@ -22,7 +22,6 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 84px;
-  zoom: 0.9;
   background: var(--warm-white);
 }
 
@@ -129,7 +128,7 @@ p {
 }
 
 .brand small {
-  font-size: 8.5px;
+  font-size: var(--type-min);
   letter-spacing: 0.14em;
   color: var(--gold);
   font-weight: 700;
@@ -204,7 +203,7 @@ p {
 /* SHARED TYPOGRAPHY */
 .eyebrow {
   display: inline-block;
-  font-size: 10.5px;
+  font-size: var(--type-min);
   letter-spacing: 0.2em;
   font-weight: 800;
   color: var(--gold);
@@ -318,7 +317,7 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  font-size: 10.5px;
+  font-size: var(--type-min);
   letter-spacing: 0.2em;
   font-weight: 800;
   color: var(--gold);
@@ -387,7 +386,7 @@ p {
   margin-top: 36px;
   color: var(--navy);
   opacity: 0.78;
-  font-size: 9.5px;
+  font-size: var(--type-min);
   font-weight: 800;
   letter-spacing: 0.16em;
 }
@@ -672,7 +671,7 @@ p {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid rgba(201, 154, 53, 0.38);
-  font-size: 9.5px;
+  font-size: var(--type-min);
   font-weight: 800;
   letter-spacing: 0.16em;
   color: var(--navy);
@@ -702,13 +701,6 @@ p {
   margin-bottom: 0;
 }
 
-.about-cards {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-top: 28px;
-}
-
 /* SHARED 3D TILT GLASS CARD */
 .tilt-glass-card {
   position: relative;
@@ -730,44 +722,6 @@ p {
   inset: 0;
   pointer-events: none;
   z-index: 0;
-}
-
-.about-feature-card {
-  padding: 20px;
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-}
-
-.about-feature-card > * {
-  position: relative;
-  z-index: 1;
-}
-
-.note-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  background: var(--ivory);
-  border: 1px solid rgba(201, 154, 53, 0.42);
-  color: var(--gold);
-}
-
-.about-feature-card b {
-  display: block;
-  font: 700 14.5px Manrope, sans-serif;
-  color: var(--deep-navy);
-  margin-bottom: 5px;
-}
-
-.about-feature-card span {
-  display: block;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--ink-muted);
 }
 
 /* OUR MAIN ACTIVITIES SECTION */
@@ -850,7 +804,7 @@ p {
   align-self: flex-start;
   padding: 5px 11px;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: var(--type-min);
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1225,7 +1179,7 @@ p {
 }
 
 .team-card-meta p {
-  font-size: 11.5px;
+  font-size: var(--type-min);
   line-height: 1.5;
   color: var(--gold);
   font-weight: 700;
@@ -1313,7 +1267,7 @@ p {
   align-items: center;
   gap: 8px;
   color: var(--navy);
-  font-size: 12px;
+  font-size: var(--type-min);
   font-weight: 700;
   transition: color 0.25s, transform 0.25s;
 }
@@ -1361,34 +1315,13 @@ p {
   font-weight: 600;
 }
 
-.footer-gold-rule,
-.footer-gold-divider {
-  height: 1px;
-  margin: 36px 0 22px;
-  background: linear-gradient(90deg, rgba(201, 154, 53, 0.45), rgba(16, 42, 82, 0.16), rgba(201, 154, 53, 0.45));
-}
-
-.footer-bottom {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  font-size: 12px;
-  color: var(--ink-muted);
-}
-
 .footer-identity strong {
   color: var(--deep-navy);
   font-family: Manrope, sans-serif;
 }
 
-.footer-campus {
-  margin-left: auto;
-  color: var(--navy);
-  font-weight: 600;
-}
-
 .back-top {
-  font-size: 10px;
+  font-size: var(--type-min);
   letter-spacing: 0.14em;
   font-weight: 800;
   color: var(--deep-navy);
@@ -1490,7 +1423,7 @@ p {
   background: transparent;
   padding: 10px;
   border-radius: 9px;
-  font-size: 12px;
+  font-size: var(--type-min);
   font-weight: 700;
   color: var(--ink-muted);
 }
@@ -1503,7 +1436,7 @@ p {
 .login-modal label {
   display: grid;
   gap: 7px;
-  font-size: 11px;
+  font-size: var(--type-min);
   font-weight: 700;
   color: var(--navy);
   margin-bottom: 14px;
@@ -1516,7 +1449,7 @@ p {
   border-radius: 10px;
   padding: 12px 13px;
   outline: none;
-  font-size: 13px;
+  font-size: var(--type-control);
   color: var(--deep-navy);
 }
 
@@ -1533,7 +1466,7 @@ p {
 .login-status {
   margin: 14px 0 0;
   text-align: center;
-  font-size: 11.5px;
+  font-size: var(--type-min);
   color: var(--gold);
   font-weight: 700;
 }
@@ -1737,7 +1670,7 @@ p {
   }
 
   .brand small {
-    font-size: 7px;
+    font-size: var(--type-min);
   }
 
   .hero {
@@ -1779,7 +1712,7 @@ p {
 
   .hero-kicker {
     margin-bottom: 12px;
-    font-size: 9.5px;
+    font-size: var(--type-min);
   }
 
   .hero-description {
@@ -1796,21 +1729,17 @@ p {
   .hero-actions .text-link {
     min-height: 42px;
     padding: 8px 10px;
-    font-size: 10.5px;
+    font-size: var(--type-min);
   }
 
   .hero-proof {
     gap: 6px;
     margin-top: 14px;
-    font-size: 7.5px;
+    font-size: var(--type-min);
   }
 
   .section-pad {
     padding: 70px 22px;
-  }
-
-  .about-cards {
-    grid-template-columns: 1fr;
   }
 
   .activities-top,
@@ -1846,16 +1775,6 @@ p {
   .site-footer {
     padding: 54px 22px 28px;
   }
-
-  .footer-bottom {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-
-  .footer-campus {
-    margin-left: 0;
-  }
 }
 
 @media (max-width: 340px) {
@@ -1876,7 +1795,7 @@ p {
   .hero-actions .text-link {
     min-height: 40px;
     padding: 7px 8px;
-    font-size: 10px;
+    font-size: var(--type-min);
   }
 }
 

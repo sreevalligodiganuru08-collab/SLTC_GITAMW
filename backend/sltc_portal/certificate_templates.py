@@ -493,6 +493,9 @@ class IssuePreviewView(APIView):
             "title": text("title", 200) or sample["title"],
             "recipient_name": text("recipient_name", 200) or "Student Name",
             "description": engine.description_text(text("description"), text("event_name", 200)),
+            # the institutional designs print the event name on its own line above the student's name
+            "event_name": text("event_name", 200),
+            "description_plain": engine.description_text(text("description"), None),
             "achievement": text("achievement_statement"),
             "dates": engine.dates_text(day("start_date"), day("end_date"), text("event_category", 60)),
             "team_id": text("team_id", 60) or None,

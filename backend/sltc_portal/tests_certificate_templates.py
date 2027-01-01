@@ -199,7 +199,9 @@ class CertificateTemplateTests(TestCase):
                     self.assertIn("SLTC-202701-SAMPLE0001", text)
                     fonts = pdf_fonts(pdf)
                     self.assertTrue(any("Inter" in font for font in fonts), fonts)
-                    self.assertTrue(any("Cormorant" in font or "Playfair" in font for font in fonts), fonts)
+                    design_fonts = engine.default_design(key, orientation)["fonts"].values()
+                    if any(name.startswith(("cormorant", "playfair")) for name in design_fonts):  # the technology design is sans-serif only
+                        self.assertTrue(any("Cormorant" in font or "Playfair" in font for font in fonts), fonts)
 
     def test_builtins_are_genuinely_different(self):
         images = {key: engine.pdf_to_png(engine.render_pdf(engine.default_design(key), engine.sample_data()), 300) for key in engine.BUILTIN_DESIGNS}

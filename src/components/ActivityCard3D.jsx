@@ -181,6 +181,12 @@ const visualMap = {
   mentoring: MentoringVisual3D,
 }
 
+// The same illustrations, reused as the orbiting "planets" around the hero logo.
+export function ActivityVisual({ id, reduce }) {
+  const Visual = visualMap[id] || CoursesVisual3D
+  return <Visual reduce={reduce} />
+}
+
 export default function ActivityCard3D({ activity, index, isActive, onActivate }) {
   const reduce = useReducedMotion()
   const Visual = visualMap[activity.id] || CoursesVisual3D

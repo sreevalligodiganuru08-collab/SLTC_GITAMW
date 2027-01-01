@@ -1,0 +1,1109 @@
+/* Public homepage: college & department introduction, readable type scale, editorial About
+   pillars, footer and the shared circuit backdrop. Imported after typography.css; every rule
+   is scoped to the homepage (.site-shell), so the portal, certificate and password pages are
+   untouched. Shared sizes (login dialog, tokens) live in typography.css. */
+
+/* ---------- Header ---------- */
+.site-shell .brand b {
+  font-size: 20px;
+}
+
+.site-shell .brand small {
+  font-size: var(--type-min);
+  letter-spacing: 0.12em;
+}
+
+.site-shell .login-button {
+  font-size: 15px;
+  padding: 11px 22px;
+}
+
+/* ---------- Shared type scale ---------- */
+.site-shell .eyebrow {
+  font-size: 14px;
+  letter-spacing: 0.18em;
+}
+
+.site-shell .button {
+  font-size: 16px;
+}
+
+.site-shell .text-link {
+  font-size: 16px;
+}
+
+.site-shell :is(.section-heading, .activities, .purpose, .team) h2 {
+  font-size: clamp(34px, 3.4vw, 48px);
+  line-height: 1.1;
+}
+
+/* ---------- Shared circuit backdrop ---------- */
+.site-shell .circuit-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.circuit-backdrop .cb-links line {
+  stroke: rgba(16, 42, 82, 0.13);
+  stroke-width: 1;
+}
+
+.circuit-backdrop .cb-trace {
+  fill: none;
+  stroke: rgba(201, 154, 53, 0.34);
+  stroke-width: 1.4;
+}
+
+.circuit-backdrop .cb-signal {
+  fill: none;
+  stroke: rgba(201, 154, 53, 0.9);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 9 91;
+  stroke-dashoffset: 100;
+  animation: homeSignal 7s linear infinite;
+}
+
+.circuit-backdrop .cb-pad {
+  fill: var(--warm-white);
+  stroke: rgba(201, 154, 53, 0.6);
+  stroke-width: 1.4;
+}
+
+.circuit-backdrop .cb-shape {
+  fill: none;
+  stroke: rgba(16, 42, 82, 0.16);
+  stroke-width: 1.2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: homeSpin 40s linear infinite;
+}
+
+.circuit-backdrop .cb-node-navy {
+  fill: rgba(16, 42, 82, 0.3);
+}
+
+.circuit-backdrop .cb-node-gold {
+  fill: var(--soft-gold);
+  stroke: rgba(201, 154, 53, 0.5);
+  stroke-width: 4;
+  stroke-opacity: 0.35;
+  animation: homeNodePulse 4.2s ease-in-out infinite;
+}
+
+/* ---------- 1. College & department introduction ---------- */
+.college-intro {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  overflow: clip;
+  padding: 136px clamp(24px, 7vw, 112px) 112px;
+  background: linear-gradient(180deg, #f8f5ec 0%, #fbf9f3 62%, var(--warm-white) 100%);
+}
+
+.college-intro::after {
+  /* dot grid, fading out before the hero so the two sections meet without an edge */
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle at 1px 1px, rgba(16, 42, 82, 0.08) 1px, transparent 0) 0 0 / 30px 30px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 96%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 96%);
+}
+
+.college-intro::before {
+  /* fades the dot grid out towards the text column */
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 60% 70% at 72% 52%, rgba(251, 249, 243, 0.92), rgba(251, 249, 243, 0) 80%);
+}
+
+.college-intro-orb {
+  position: absolute;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(8px);
+}
+
+.college-intro-orb-navy {
+  width: 520px;
+  height: 520px;
+  left: -140px;
+  top: 90px;
+  background: radial-gradient(circle, rgba(49, 95, 159, 0.16), rgba(234, 241, 250, 0.5) 45%, transparent 72%);
+}
+
+.college-intro-orb-gold {
+  width: 440px;
+  height: 440px;
+  right: -120px;
+  bottom: 80px;
+  background: radial-gradient(circle, rgba(234, 198, 109, 0.26), transparent 70%);
+}
+
+.college-intro-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 1280px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'emblem copy'
+    'guide copy';
+  align-items: start;
+  column-gap: clamp(40px, 6vw, 96px);
+  row-gap: 12px;
+}
+
+/* emblem */
+.college-emblem-stage {
+  position: relative;
+  grid-area: emblem;
+  justify-self: center;
+  margin-top: 8px;
+  width: min(100%, 370px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+
+.college-emblem-frame {
+  position: relative;
+  width: 82%;
+  aspect-ratio: 1;
+  padding: 3.5%;
+  border-radius: 50%;
+  background: linear-gradient(150deg, #ffffff 0%, #fbf8f0 100%);
+  border: 1px solid rgba(201, 154, 53, 0.5);
+  box-shadow:
+    0 0 0 10px rgba(255, 255, 255, 0.7),
+    0 0 0 11px rgba(201, 154, 53, 0.22),
+    0 30px 60px rgba(16, 42, 82, 0.16),
+    0 10px 22px rgba(16, 42, 82, 0.08);
+  animation: homeFloat 7s ease-in-out infinite;
+}
+
+.college-emblem-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: contain;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.college-emblem-stage:hover .college-emblem-frame img {
+  transform: scale(1.025);
+}
+
+.college-emblem-orbit {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.college-emblem-orbit-outer {
+  inset: 0;
+  border: 1.5px dashed rgba(201, 154, 53, 0.45);
+  animation: homeSpin 60s linear infinite;
+}
+
+.college-emblem-orbit-inner {
+  inset: 5%;
+  border: 1px solid rgba(16, 42, 82, 0.14);
+  animation: homeSpin 24s linear infinite reverse;
+}
+
+.college-emblem-orbit-inner i {
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--soft-gold);
+  box-shadow: 0 0 0 5px rgba(234, 198, 109, 0.25), 0 0 16px rgba(234, 198, 109, 0.7);
+}
+
+/* copy */
+.college-intro-copy {
+  grid-area: copy;
+  min-width: 0;
+  max-width: 680px;
+}
+
+/* GITA, the student guide, under the emblem */
+.college-intro-guide {
+  grid-area: guide;
+  min-width: 0;
+  width: 100%;
+  max-width: 480px;
+  justify-self: center;
+}
+
+.college-intro-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 18px;
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.college-intro-eyebrow-line {
+  width: 32px;
+  height: 1.5px;
+  background: var(--gold);
+}
+
+.college-intro h2 {
+  margin: 0;
+  color: var(--deep-navy);
+  font: 800 clamp(32px, 3.3vw, 46px) / 1.12 Manrope, sans-serif;
+  letter-spacing: -0.045em;
+}
+
+.college-intro h2 em {
+  font-style: normal;
+  white-space: nowrap;
+  background: linear-gradient(125deg, var(--gold) 10%, #b58322 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.college-intro-institution {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 22px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(201, 154, 53, 0.35);
+  color: var(--navy);
+}
+
+.college-intro-institution > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--gold);
+}
+
+.college-intro-institution p {
+  margin: 0;
+  font: 700 clamp(19px, 1.5vw, 22px) / 1.4 Manrope, sans-serif;
+  letter-spacing: -0.015em;
+}
+
+.college-intro-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.college-intro-tags > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(201, 154, 53, 0.5);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--navy);
+  font: 700 14px/1.3 'DM Sans', sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.college-intro-tags svg {
+  color: var(--gold);
+}
+
+.college-intro-tagline {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 30px 0 22px;
+  color: var(--deep-navy);
+  font: 700 clamp(23px, 2vw, 28px) / 1.35 Manrope, sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.college-intro-tagline > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--soft-gold);
+  fill: rgba(234, 198, 109, 0.25);
+}
+
+.college-intro-tagline em {
+  font-style: normal;
+  background: linear-gradient(125deg, var(--gold), #a67818);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.college-intro-body p {
+  margin: 0 0 16px;
+  color: var(--ink-muted);
+  font-size: 18px;
+  line-height: 1.75;
+}
+
+.college-intro-body .college-intro-origin {
+  margin: 22px 0 0;
+  padding-left: 20px;
+  border-left: 2px solid transparent;
+  border-image: linear-gradient(180deg, var(--soft-gold), rgba(16, 42, 82, 0.25)) 1;
+  color: #2d4263;
+}
+
+/* the thread that runs from the introduction into the SLTC hero */
+.college-intro-bridge {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  z-index: 3;
+  width: 1.5px;
+  height: 76px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(201, 154, 53, 0), rgba(201, 154, 53, 0.75));
+}
+
+.college-intro-bridge span {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(234, 198, 109, 0.9);
+  animation: homeBridge 2.8s ease-in-out infinite;
+}
+
+/* ---------- 2. SLTC hero ---------- */
+.site-shell .hero {
+  min-height: 0;
+  padding-top: clamp(72px, 7vw, 108px);
+  padding-bottom: clamp(64px, 6vw, 96px);
+  background:
+    radial-gradient(ellipse at 76% 44%, rgba(234, 241, 250, 0.9) 0%, rgba(248, 245, 236, 0.5) 38%, transparent 74%),
+    radial-gradient(ellipse at 78% 54%, rgba(234, 198, 109, 0.13), transparent 44%),
+    var(--warm-white);
+}
+
+.site-shell .hero::after {
+  /* starts on the same warm white the introduction ends on */
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 160px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(180deg, var(--warm-white), rgba(255, 254, 250, 0));
+}
+
+.site-shell .hero::before {
+  /* continues the bridge line from the introduction */
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 1.5px;
+  height: 56px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(201, 154, 53, 0.75), rgba(201, 154, 53, 0));
+}
+
+.site-shell .circuit-backdrop-hero {
+  z-index: -2;
+  opacity: 0.85;
+}
+
+.site-shell .hero-copy {
+  max-width: 660px;
+}
+
+.site-shell .hero-kicker {
+  font-size: 14px;
+  letter-spacing: 0.18em;
+  margin-bottom: 24px;
+}
+
+.site-shell .hero h1 {
+  font-size: clamp(46px, 4.9vw, 68px);
+  line-height: 1.06;
+  margin-bottom: 26px;
+}
+
+.site-shell .hero h1 span {
+  background-size: 220% auto;
+  animation: homeShimmer 9s ease-in-out infinite;
+}
+
+.site-shell .hero-description {
+  max-width: 34em;
+  font-size: 19px;
+  line-height: 1.72;
+  margin-bottom: 34px;
+}
+
+.site-shell .hero-actions {
+  gap: 16px;
+}
+
+.site-shell .hero-actions .button-primary,
+.site-shell .hero-actions .text-link {
+  min-height: 54px;
+  padding: 14px 26px;
+  font-size: 16px;
+}
+
+.site-shell .hero-proof {
+  gap: 12px;
+  margin-top: 34px;
+  font-size: 13.5px;
+  letter-spacing: 0.14em;
+  opacity: 0.85;
+}
+
+/* Logo disc and the orbit around it. One set of sizes drives the white disc, the logo and the
+   orbit circle, so the circle always runs a fixed gap outside the disc and the symbols riding
+   on it (HeroPlanets) never enter the logo. */
+.site-shell .hero-art {
+  --hero-disc: min(92%, 400px);
+  --hero-planet: 76px;
+  --hero-orbit-gap: 16px;
+  margin-block: 44px;
+}
+
+.site-shell .hero-art::before {
+  width: var(--hero-disc);
+}
+
+.site-shell .hero-logo-stage {
+  width: calc(var(--hero-disc) * 0.87);
+}
+
+/* the ambient 3D specks get room around the disc */
+.site-shell .hero-scene3d {
+  inset: -64px;
+}
+
+.hero-orbit-layer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 4;
+  width: calc(var(--hero-disc) + var(--hero-planet) + 2 * var(--hero-orbit-gap));
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.hero-orbit-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(201, 154, 53, 0.55);
+}
+
+.hero-planet {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  will-change: transform;
+}
+
+.hero-planet-disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #ffffff 0%, #fbf7ee 100%);
+  border: 1.5px solid rgba(201, 154, 53, 0.7);
+  box-shadow: 0 12px 26px rgba(16, 42, 82, 0.16), 0 0 0 5px rgba(255, 255, 255, 0.6);
+}
+
+.hero-planet-disc .act3d-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 140px;
+  height: 120px;
+  margin: 0;
+  transform: translate(-50%, -50%) scale(0.46);
+}
+
+.hero-planet-disc .act3d-glow {
+  width: 90px;
+  height: 90px;
+}
+
+.hero-planet-label {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 254, 250, 0.92);
+  border: 1px solid rgba(201, 154, 53, 0.35);
+  color: var(--navy);
+  font: 700 13px / 1.3 Manrope, sans-serif;
+  white-space: nowrap;
+}
+
+/* labels sit on the outer side of the orbit: above symbols in the top half */
+.hero-planet-label[data-side='above'] {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+/* ---------- 3. About ---------- */
+.site-shell .about-frame-caption {
+  font-size: 13px;
+}
+
+.site-shell .about-lead-primary {
+  font-size: 20px;
+  line-height: 1.65;
+}
+
+.site-shell .about-lead p:last-child {
+  font-size: 18px;
+  line-height: 1.75;
+}
+
+.about-pillars {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(28px, 3.5vw, 48px);
+  margin-top: 40px;
+}
+
+.about-pillar {
+  position: relative;
+  min-width: 0;
+}
+
+.about-pillar-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.about-pillar-index {
+  font: 800 44px / 1 Manrope, sans-serif;
+  letter-spacing: -0.05em;
+  background: linear-gradient(135deg, var(--gold), var(--soft-gold) 55%, #a67818);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.about-pillar-rule {
+  position: relative;
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(201, 154, 53, 0.75), rgba(16, 42, 82, 0.14));
+}
+
+.about-pillar-rule::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translate(50%, -50%);
+  border: 1.5px solid var(--gold);
+  background: var(--warm-white);
+}
+
+.about-pillar-icon {
+  position: relative;
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--gold);
+  background: radial-gradient(circle, rgba(234, 198, 109, 0.24), rgba(234, 198, 109, 0) 70%);
+}
+
+.about-pillar-icon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(201, 154, 53, 0.55);
+  animation: homeSpin 22s linear infinite;
+}
+
+.about-pillar h3 {
+  margin: 0 0 10px;
+  color: var(--deep-navy);
+  font: 800 clamp(22px, 1.9vw, 26px) / 1.25 Manrope, sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.about-pillar p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 17px;
+  line-height: 1.68;
+}
+
+/* ---------- 4. Activities ---------- */
+.site-shell .activities-top > div:last-child {
+  max-width: 460px;
+}
+
+.site-shell :is(.activities-top p, .team-heading > p) {
+  font-size: 18px;
+  line-height: 1.72;
+}
+
+.site-shell .activity-badge {
+  font-size: 13px;
+}
+
+.site-shell .activity-card-3d h3 {
+  font-size: 24px;
+}
+
+.site-shell .activity-card-3d p {
+  font-size: 16.5px;
+  line-height: 1.65;
+}
+
+/* ---------- 5. Vision & Mission ---------- */
+.site-shell .purpose-card h3 {
+  font-size: clamp(25px, 2.1vw, 30px);
+}
+
+.site-shell .purpose-card p {
+  font-size: 17.5px;
+  line-height: 1.7;
+}
+
+/* ---------- 6. Team ---------- */
+.site-shell .team-showcase-kicker {
+  font-size: 13px;
+}
+
+.site-shell .team-showcase-role {
+  font-size: clamp(16px, 1.4vw, 19px);
+}
+
+.site-shell .team-showcase-message p {
+  font-size: clamp(17px, 1.3vw, 18.5px);
+  line-height: 1.75;
+  min-height: 130px;
+}
+
+.site-shell .team-showcase-play {
+  font-size: 14px;
+}
+
+.site-shell .team-showcase-count {
+  font-size: 14px;
+}
+
+/* ---------- 7. Footer ---------- */
+.site-shell .footer-section {
+  padding-bottom: 64px;
+}
+
+.site-shell .circuit-backdrop-footer {
+  inset: auto 0 0;
+  height: auto;
+  aspect-ratio: 1440 / 160;
+}
+
+.site-shell .footer-scene3d {
+  opacity: 0.26;
+}
+
+.site-shell .footer-identity {
+  gap: 10px;
+  max-width: 380px;
+}
+
+.site-shell .footer-identity strong {
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.site-shell .footer-identity span {
+  font-size: 17px;
+  line-height: 1.55;
+  padding-left: 14px;
+  border-left: 2px solid rgba(201, 154, 53, 0.6);
+}
+
+.site-shell .footer-motto-block {
+  max-width: 470px;
+}
+
+.site-shell .footer-motto-quote {
+  font-size: clamp(25px, 2.3vw, 31px);
+}
+
+.site-shell .back-top-btn {
+  font-size: 16px;
+}
+
+.site-shell .sltc-wordmark-sub {
+  font-size: 13px;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1080px) {
+  .college-intro-inner {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    column-gap: 44px;
+  }
+
+  .site-shell .footer-identity {
+    max-width: 460px;
+  }
+
+  .site-shell .footer-identity span {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .college-intro {
+    padding: 116px clamp(24px, 6vw, 56px) 96px;
+  }
+
+  .college-intro::before {
+    background: radial-gradient(ellipse 90% 60% at 50% 62%, rgba(251, 249, 243, 0.94), rgba(251, 249, 243, 0) 80%);
+  }
+
+  .college-intro-inner {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      'emblem'
+      'copy'
+      'guide';
+    gap: 40px;
+  }
+
+  .college-emblem-stage {
+    margin-top: 0;
+    width: min(74vw, 340px);
+  }
+
+  .college-intro-guide {
+    max-width: 680px;
+  }
+
+  .college-intro-copy {
+    max-width: 680px;
+    margin-inline: auto;
+  }
+
+  .site-shell .circuit-backdrop-intro {
+    inset: 0 0 auto;
+    height: auto;
+    aspect-ratio: 1440 / 900;
+    min-height: 420px;
+  }
+
+  .site-shell .hero {
+    padding-top: 72px;
+    padding-bottom: 56px;
+  }
+
+  .site-shell .hero-art {
+    --hero-disc: min(80%, 340px);
+    --hero-planet: 64px;
+    --hero-orbit-gap: 14px;
+    margin-top: 84px;
+    margin-bottom: 76px;
+  }
+
+  .hero-planet-disc {
+    width: 64px;
+    height: 64px;
+  }
+
+  .hero-planet-disc .act3d-stage {
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+}
+
+@media (max-width: 740px) {
+  .site-shell .brand small {
+    font-size: var(--type-min);
+    letter-spacing: 0.03em;
+  }
+
+  .site-shell .login-button {
+    font-size: 14px;
+    padding: 9px 16px;
+  }
+
+  .college-intro {
+    padding: 100px 22px 88px;
+  }
+
+  .college-intro h2 {
+    font-size: clamp(29px, 7.6vw, 36px);
+  }
+
+  .college-intro-eyebrow {
+    font-size: 13px;
+  }
+
+  .college-intro-institution p {
+    font-size: 18px;
+  }
+
+  .college-intro-tagline {
+    margin-top: 26px;
+    font-size: 22px;
+  }
+
+  .college-intro-body p {
+    font-size: 17px;
+    line-height: 1.7;
+  }
+
+  .college-intro-body .college-intro-origin {
+    padding-left: 16px;
+  }
+
+  .site-shell .hero {
+    padding-top: 56px;
+    padding-bottom: 36px;
+  }
+
+  /* smaller disc on phones so the orbit and its symbols fit the screen width */
+  .site-shell .hero-art {
+    --hero-disc: min(62vw, 240px);
+    --hero-planet: 46px;
+    --hero-orbit-gap: 10px;
+    margin-top: 28px;
+    margin-bottom: 20px;
+  }
+
+  .site-shell .hero-scene3d {
+    inset: -48px 0;
+  }
+
+  .hero-planet-disc {
+    width: 46px;
+    height: 46px;
+    box-shadow: 0 8px 18px rgba(16, 42, 82, 0.16), 0 0 0 3px rgba(255, 255, 255, 0.6);
+  }
+
+  .hero-planet-disc .act3d-stage {
+    transform: translate(-50%, -50%) scale(0.29);
+  }
+
+  .hero-planet-label {
+    display: none;
+  }
+
+  .site-shell .hero-kicker {
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+
+  .site-shell .hero h1 {
+    font-size: clamp(36px, 10vw, 44px);
+    margin-bottom: 18px;
+  }
+
+  .site-shell .hero-description {
+    font-size: 17px;
+    line-height: 1.65;
+    margin-bottom: 24px;
+  }
+
+  .site-shell .hero-actions {
+    gap: 10px;
+  }
+
+  .site-shell .hero-actions .button-primary,
+  .site-shell .hero-actions .text-link {
+    min-height: 50px;
+    padding: 12px 18px;
+    font-size: 15px;
+  }
+
+  .site-shell .hero-proof {
+    gap: 8px;
+    margin-top: 22px;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+  }
+
+  .site-shell :is(.section-heading, .activities, .purpose, .team) h2 {
+    font-size: clamp(32px, 8.6vw, 38px);
+  }
+
+  .site-shell .about-lead-primary {
+    font-size: 19px;
+  }
+
+  .site-shell .about-lead p:last-child {
+    font-size: 17px;
+  }
+
+  .about-pillars {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 34px;
+    margin-top: 34px;
+  }
+
+  .about-pillar-index {
+    font-size: 38px;
+  }
+
+  .about-pillar-icon {
+    width: 50px;
+    height: 50px;
+  }
+
+  .site-shell :is(.activities-top p, .team-heading > p) {
+    font-size: 17px;
+  }
+
+  .site-shell .activity-card-3d h3 {
+    font-size: 22px;
+  }
+
+  .site-shell .activity-card-3d p,
+  .site-shell .team-showcase-message p {
+    font-size: 17px;
+  }
+
+  .site-shell .purpose-card p {
+    font-size: 17px;
+  }
+
+  /* the full-size homepage needs tighter carousel controls to keep Play/Pause on one row */
+  .site-shell .team-showcase-controls {
+    gap: 8px;
+  }
+
+  .site-shell .team-showcase-progress {
+    gap: 0;
+  }
+
+  .site-shell .team-showcase-progress-item {
+    width: 24px;
+  }
+
+  .site-shell .footer-section {
+    padding-bottom: 52px;
+  }
+
+  .site-shell .footer-identity strong {
+    font-size: 19px;
+  }
+
+  .site-shell .footer-identity span {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 380px) {
+  .site-shell .brand small {
+    letter-spacing: 0.02em;
+  }
+
+  .site-shell .team-showcase-controls {
+    gap: 6px;
+  }
+
+  .site-shell .team-showcase-progress-item {
+    width: 23px;
+  }
+
+  .site-shell .hero-actions .button-primary,
+  .site-shell .hero-actions .text-link {
+    padding: 11px 14px;
+    font-size: 14.5px;
+  }
+}
+
+/* ---------- Motion ---------- */
+@keyframes homeSignal {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes homeSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes homeNodePulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@keyframes homeFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes homeBridge {
+  0% { top: 0; opacity: 0; }
+  20% { opacity: 1; }
+  100% { top: calc(100% - 7px); opacity: 0.2; }
+}
+
+@keyframes homeShimmer {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .circuit-backdrop .cb-signal,
+  .circuit-backdrop .cb-shape,
+  .circuit-backdrop .cb-node-gold,
+  .college-emblem-frame,
+  .college-emblem-orbit,
+  .college-intro-bridge span,
+  .about-pillar-icon::before,
+  .site-shell .hero h1 span {
+    animation: none;
+  }
+
+  .circuit-backdrop .cb-signal {
+    display: none;
+  }
+}

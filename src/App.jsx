@@ -16,6 +16,10 @@ import {
 } from 'lucide-react'
 import { activities, teamMembers, visionMission } from './data/siteContent.js'
 import HeroLogoStage from './components/HeroLogoStage.jsx'
+import HeroPlanets from './components/HeroPlanets.jsx'
+import CollegeIntro from './components/CollegeIntro.jsx'
+import CircuitBackdrop from './components/CircuitBackdrop.jsx'
+import { GitaChat, GitaLauncher } from './components/gita/GitaGuide.jsx'
 import ClosingLogoStage from './components/ClosingLogoStage.jsx'
 import LazyScene from './components/LazyScene.jsx'
 import Reveal from './components/Reveal.jsx'
@@ -143,7 +147,7 @@ function HomePage() {
       <div className="site-shell" ref={shellRef}>
         {/* Minimal Light Glass Header: SLTC Left, Login Right */}
         <header className="topbar">
-          <a className="brand" href="#home" aria-label="SLTC home">
+          <a className="brand" href="#top" aria-label="SLTC home">
             <div className="brand-emblem-wrap">
               <img src="/assets/sltc-symbol.png" alt="SLTC emblem" className="brand-emblem-img" />
               <span className="brand-sheen" aria-hidden="true" />
@@ -161,23 +165,29 @@ function HomePage() {
         </header>
 
         <main>
+          {/* COLLEGE & DEPARTMENT INTRODUCTION */}
+          <CollegeIntro guide={<GitaChat variant="inline" onLogin={() => setLoginOpen(true)} />} />
+
           {/* HERO SECTION */}
           <section className="hero" id="home">
             <div className="hero-ambient-grid" aria-hidden="true" />
+            <CircuitBackdrop variant="hero" />
             <div className="hero-glow glow-one gsap-parallax-glow" aria-hidden="true" />
             <div className="hero-glow glow-two gsap-parallax-glow" aria-hidden="true" />
 
             <motion.div
               className="hero-copy"
               initial={reduceMotion ? false : { opacity: 0, x: -24, rotateY: -9, rotateX: 2, z: -24 }}
-              animate={{ opacity: 1, x: 0, rotateY: 0, rotateX: 0, z: 0 }}
+              whileInView={{ opacity: 1, x: 0, rotateY: 0, rotateX: 0, z: 0 }}
+              viewport={{ once: true, amount: 0.3 }}
               transition={{ duration: 1.05, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
               style={reduceMotion ? undefined : { transformStyle: 'preserve-3d', transformOrigin: 'left center' }}
             >
               <motion.div
                 className="hero-kicker"
                 initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.3 }}
                 transition={{ duration: 0.65, delay: 0.1 }}
               >
                 <span className="kicker-line" />
@@ -186,7 +196,8 @@ function HomePage() {
 
               <motion.h1
                 initial={reduceMotion ? false : { opacity: 0, y: 26 }}
-                animate={{ opacity: 1, y: 0 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.3 }}
                 transition={{ duration: 0.85, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
               >
                 Ideas into <span>Impact.</span>
@@ -197,7 +208,8 @@ function HomePage() {
               <motion.p
                 className="hero-description"
                 initial={reduceMotion ? false : { opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.3 }}
                 transition={{ duration: 0.72, delay: 0.5 }}
               >
                 A student-powered technical community where curiosity becomes capability, collaboration creates real projects, and learning moves beyond the classroom.
@@ -206,7 +218,8 @@ function HomePage() {
               <motion.div
                 className="hero-actions"
                 initial={reduceMotion ? false : { opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.3 }}
                 transition={{ duration: 0.72, delay: 0.7 }}
               >
                 <a className="button button-primary" href="#activities">
@@ -220,7 +233,8 @@ function HomePage() {
               <motion.div
                 className="hero-proof"
                 initial={reduceMotion ? false : { opacity: 0 }}
-                animate={{ opacity: 1 }}
+                whileInView={{ opacity: 1 }}
+                viewport={{ once: true, amount: 0.3 }}
                 transition={{ duration: 0.75, delay: 0.92 }}
               >
                 <span className="proof-dot" />
@@ -236,6 +250,7 @@ function HomePage() {
               <LazyScene className="scene3d hero-scene3d">
                 <HeroScene3D reducedMotion={Boolean(reduceMotion)} />
               </LazyScene>
+              <HeroPlanets />
 
               <HeroLogoStage />
             </div>
@@ -280,26 +295,30 @@ function HomePage() {
                   </p>
                 </Reveal>
 
-                <div className="about-cards">
-                  <TiltGlassCard delay={0.14} maxTilt={6} className="about-feature-card">
-                    <div className="note-icon">
-                      <Lightbulb size={21} />
+                <div className="about-pillars">
+                  <Reveal delay={0.14} className="about-pillar">
+                    <div className="about-pillar-head" aria-hidden="true">
+                      <span className="about-pillar-index">01</span>
+                      <span className="about-pillar-icon"><Lightbulb size={26} /></span>
+                      <span className="about-pillar-rule" />
                     </div>
-                    <div>
-                      <b>Practical Learning</b>
-                      <span>Build lasting confidence through hands-on coding, labs, and applied experimentation.</span>
+                    <div className="about-pillar-body">
+                      <h3>Practical Learning</h3>
+                      <p>Build lasting confidence through hands-on coding, labs, and applied experimentation.</p>
                     </div>
-                  </TiltGlassCard>
+                  </Reveal>
 
-                  <TiltGlassCard delay={0.2} maxTilt={6} className="about-feature-card">
-                    <div className="note-icon">
-                      <UsersRound size={21} />
+                  <Reveal delay={0.22} className="about-pillar">
+                    <div className="about-pillar-head" aria-hidden="true">
+                      <span className="about-pillar-index">02</span>
+                      <span className="about-pillar-icon"><UsersRound size={26} /></span>
+                      <span className="about-pillar-rule" />
                     </div>
-                    <div>
-                      <b>Collaborative Growth</b>
-                      <span>Learn alongside dedicated peers and mentors who share knowledge generously.</span>
+                    <div className="about-pillar-body">
+                      <h3>Collaborative Growth</h3>
+                      <p>Learn alongside dedicated peers and mentors who share knowledge generously.</p>
                     </div>
-                  </TiltGlassCard>
+                  </Reveal>
                 </div>
               </div>
             </div>
@@ -419,6 +438,7 @@ function HomePage() {
 
         {/* REDESIGNED CLEAN WARM-IVORY FOOTER */}
         <footer className="footer-section" id="footer">
+          <CircuitBackdrop variant="footer" />
           <LazyScene className="scene3d footer-scene3d">
             <ClosingScene3D reducedMotion={Boolean(reduceMotion)} />
           </LazyScene>
@@ -440,22 +460,17 @@ function HomePage() {
                   <button className="button button-navy" onClick={() => setLoginOpen(true)}>
                     Member Login <ArrowUpRight size={15} />
                   </button>
-                  <a href="#home" className="back-top-btn">
+                  <a href="#top" className="back-top-btn">
                     Back to Top <ArrowUp size={15} />
                   </a>
                 </div>
               </Reveal>
             </div>
-
-            <div className="footer-gold-rule" aria-hidden="true" />
-
-            <div className="footer-bottom">
-              <span>SLTC · Student-Led Tech Community</span>
-              <span>Gouthami Institute of Technology and Management for Women</span>
-            </div>
           </div>
         </footer>
       </div>
+
+      <GitaLauncher onLogin={() => setLoginOpen(true)} hidden={loginOpen} />
 
       <AnimatePresence>
         {loginOpen && (
